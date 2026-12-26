@@ -1,11 +1,11 @@
 {
-    "name": "supports",
-    "short_name": "supports",
+    "name": "Supports",
+    "short_name": "Supports",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B0C10",
+    "theme_color": "#8C52FF",
+    "description": "Authenticated support ticket portal for Asodya applications.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
