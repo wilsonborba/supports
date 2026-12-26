@@ -1,8 +1,8 @@
-import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'core/settings.dart';
+import 'dal/local/browser_file_adapter.dart';
 import 'dal/local/browser_storage_adapter.dart';
 import 'dal/remote/auth_session_client.dart';
 import 'dal/remote/gateway_http_client.dart';
@@ -18,6 +18,7 @@ import 'domain/services/auth_session_service.dart';
 import 'domain/services/support_metrics_service.dart';
 import 'domain/services/support_ticket_service.dart';
 import 'presentation/frontend/handlers/observable_listenable.dart';
+import 'presentation/frontend/handlers/support_reports_adapter.dart';
 import 'presentation/frontend/handlers/theme_mode_mapper.dart';
 import 'presentation/frontend/widgets/auth_bootstrap_screen.dart';
 
@@ -27,6 +28,7 @@ class SupportsDependencies {
     required this.config,
     required this.gatewayClient,
     required this.versionLoader,
+    required this.fileAdapter,
     required this.authController,
     required this.ticketsController,
   });
@@ -35,10 +37,13 @@ class SupportsDependencies {
     SupportsConfig config = defaultSupportsConfig,
     http.Client? httpClient,
     BrowserStorageAdapter? browserStorage,
+    BrowserFileAdapter? browserFileAdapter,
     bool autoRedirectWhenUnauthenticated = true,
   }) {
     final BrowserStorageAdapter storage =
         browserStorage ?? createBrowserStorageAdapter();
+    final BrowserFileAdapter files =
+        browserFileAdapter ?? createBrowserFileAdapter();
     final GatewayHttpClient gateway = GatewayHttpClient(
       config: config,
       httpClient: httpClient,
@@ -96,6 +101,7 @@ class SupportsDependencies {
       config: config,
       gatewayClient: gateway,
       versionLoader: versionLoader,
+      fileAdapter: files,
       authController: authController,
       ticketsController: ticketsController,
     );
@@ -104,6 +110,7 @@ class SupportsDependencies {
   final SupportsConfig config;
   final GatewayHttpClient gatewayClient;
   final VersionLoader versionLoader;
+  final BrowserFileAdapter fileAdapter;
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
 
@@ -139,12 +146,15 @@ class SupportsApp extends StatefulWidget {
 class _SupportsAppState extends State<SupportsApp> {
   late final SupportsDependencies _deps;
   late final bool _ownsDeps;
+  late final ObservableListenable _authListenable;
+  ThemeMode? _themeModeOverride;
 
   @override
   void initState() {
     super.initState();
     _ownsDeps = widget.dependencies == null;
     _deps = widget.dependencies ?? SupportsDependencies.create();
+    _authListenable = ObservableListenable(_deps.authController);
     if (widget.autoBootstrap) {
       _deps.authController.bootstrap(initialUri: widget.initialUri);
     }
@@ -158,26 +168,47 @@ class _SupportsAppState extends State<SupportsApp> {
     super.dispose();
   }
 
+  void _handleToggleTheme(ThemeMode currentMode) {
+    final Brightness platformBrightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final bool isCurrentlyDark = currentMode == ThemeMode.dark ||
+        (currentMode == ThemeMode.system &&
+            platformBrightness == Brightness.dark);
+    setState(() {
+      _themeModeOverride = isCurrentlyDark ? ThemeMode.light : ThemeMode.dark;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: ObservableListenable(_deps.authController),
+      listenable: _authListenable,
       builder: (BuildContext context, Widget? _) {
         final bool minimal3d =
             _deps.authController.profile?.minimal3dMode ?? false;
-        final ThemeMode themeMode = mapUserThemePreference(
-          _deps.authController.profile?.themePreference,
-        );
+        final ThemeMode resolvedThemeMode =
+            _themeModeOverride ??
+            mapUserThemePreference(
+              _deps.authController.profile?.themePreference,
+            );
 
         return MaterialApp(
           title: _deps.config.appDisplayName,
           debugShowCheckedModeBanner: false,
-          theme: AsodyaTheme.light(minimal3dMode: minimal3d),
-          darkTheme: AsodyaTheme.dark(minimal3dMode: minimal3d),
-          themeMode: themeMode,
+          theme: SupportReportsAdapter.buildTheme(
+            brightness: Brightness.light,
+            minimal3dMode: minimal3d,
+          ),
+          darkTheme: SupportReportsAdapter.buildTheme(
+            brightness: Brightness.dark,
+            minimal3dMode: minimal3d,
+          ),
+          themeMode: resolvedThemeMode,
           home: AuthBootstrapScreen(
             authController: _deps.authController,
             ticketsController: _deps.ticketsController,
+            fileAdapter: _deps.fileAdapter,
+            onToggleTheme: () => _handleToggleTheme(resolvedThemeMode),
             openExternalUrl: widget.openExternalUrl,
             avatarImageProviderBuilder: widget.avatarImageProviderBuilder,
           ),
