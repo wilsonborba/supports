@@ -1,4 +1,8 @@
-import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
+
+import 'package:meta/meta.dart';
+
+import '../../core/utils/collection_equals.dart';
 
 /// Immutable metadata for an uploaded or referenced support ticket attachment.
 @immutable
@@ -73,7 +77,7 @@ class SupportAttachmentDownload {
         other.contentType == contentType &&
         other.contentLength == contentLength &&
         other.etag == etag &&
-        listEquals(other.bytes, bytes);
+        listsEqual(other.bytes, bytes);
   }
 
   @override

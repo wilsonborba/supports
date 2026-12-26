@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 import '../../core/settings.dart';
+import '../../core/utils/collection_equals.dart';
 import 'support_enums.dart';
 import 'support_message.dart';
 
@@ -233,9 +234,9 @@ class SupportTicket {
         other.createdAt == createdAt &&
         other.updatedAt == updatedAt &&
         other.subject == subject &&
-        listEquals(other.messages, messages) &&
-        listEquals(other.internalNotes, internalNotes) &&
-        mapEquals(other.extra, extra) &&
+        listsEqual(other.messages, messages) &&
+        listsEqual(other.internalNotes, internalNotes) &&
+        mapsEqual(other.extra, extra) &&
         other.messagesAvailable == messagesAvailable;
   }
 

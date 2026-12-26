@@ -1,5 +1,3 @@
-import 'package:reports_view/reports_view.dart';
-
 import '../../core/logs.dart';
 import '../../core/settings.dart';
 import '../../core/utils/api_envelope.dart';
@@ -30,16 +28,23 @@ class SupportMetricsClient {
   /// Builds the canonical `https://reports.asodya.com` root URI.
   Uri buildReportsPortalUri() => config.reportsPortalUri;
 
-  /// Builds the deep-linked support analytics report URI using `reports_view`
-  /// [ReportsLinkBuilder].
+  /// Builds the deep-linked support analytics report URI matching
+  /// `ReportsLinkBuilder.reportUri` without importing UI barrels into DAL.
   Uri buildSupportReportUri({String? lang}) {
-    final ReportsLinkBuilder builder = ReportsLinkBuilder(
-      config.reportsPortalUri,
-    );
-    return builder.reportUri(
-      project: config.reportsProjectSlug,
-      report: config.reportsTicketReportSlug,
-      lang: lang,
+    final Uri baseUri = config.reportsPortalUri;
+    final List<String> segments = <String>[
+      ...baseUri.pathSegments.where((String s) => s.isNotEmpty),
+      'projects',
+      config.reportsProjectSlug,
+      'reports',
+      config.reportsTicketReportSlug,
+    ];
+    final String trimmedLang = (lang ?? '').trim();
+    return baseUri.replace(
+      pathSegments: segments,
+      queryParameters: trimmedLang.isEmpty
+          ? null
+          : <String, String>{'lang': trimmedLang},
     );
   }
 
@@ -195,7 +200,7 @@ class SupportMetricsClient {
       totalTickets: safeTotal,
       openTickets: safeOpen,
       pendingTickets: pending,
-      resolvedTickets: safeResolved,
+      resolvedTickets: resolved ?? 0,
       closedTickets: closed,
       unreadMessages: unread,
       averageResponseDuration: avgResponseSeconds == null

@@ -1,4 +1,6 @@
-import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
+
+import 'package:meta/meta.dart';
 
 import '../../core/settings.dart';
 import '../models/support_attachment.dart';
@@ -123,7 +125,9 @@ class SupportTicketService {
     required bool isAdmin,
   }) async {
     if (!isAdmin) {
-      throw StateError('Administrator access is required to update ticket metadata.');
+      throw StateError(
+        'Administrator access is required to update ticket metadata.',
+      );
     }
     final SupportTicket updatedIndex = await _repository.updateTicketMetadata(
       ticket.id,
@@ -139,7 +143,9 @@ class SupportTicketService {
     required bool isAdmin,
   }) {
     if (!isAdmin) {
-      throw StateError('Administrator access is required to add internal notes.');
+      throw StateError(
+        'Administrator access is required to add internal notes.',
+      );
     }
     return _repository.addInternalNote(ticketId, body: body);
   }

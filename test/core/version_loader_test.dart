@@ -5,10 +5,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supports/core/settings.dart';
-import 'package:supports/core/utils/version_loader.dart';
+import 'package:supports/core/utils/version_formatter.dart';
+import 'package:supports/dal/remote/version_loader.dart';
 
 void main() {
-  group('VersionLoader and Rule 29 formatting', () {
+  group('Pure Dart Rule 29 version_formatter', () {
+    test('formats single-line ICT label from UTC DateTime', () {
+      final String formatted = formatSupportVersionLine(
+        version: 'v0.3.0',
+        deployedAt: DateTime.utc(2026, 12, 15, 11, 40, 28),
+      );
+      expect(formatted, 'v0.3.0 \u00B7 2026-12-15 18:40:28 ICT');
+    });
+
+    test('rejects forbidden prefix labels and line breaks', () {
+      expect(() => normalizeSupportVersion('Release 1.0.0'), throwsArgumentError);
+      expect(() => normalizeSupportVersion('Version 1.0.0'), throwsArgumentError);
+      expect(() => normalizeSupportVersion('Build 1.0.0'), throwsArgumentError);
+      expect(() => normalizeSupportVersion('1.0.0\n2.0.0'), throwsArgumentError);
+      expect(() => normalizeSupportVersion(''), throwsArgumentError);
+    });
+  });
+
+  group('DAL VersionLoader', () {
     test('loads version.json and formats single-line ICT label', () async {
       final MockClient client = MockClient((http.Request request) async {
         expect(request.url.toString(), 'https://supports.asodya.com/version.json');

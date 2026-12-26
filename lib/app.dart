@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'core/settings.dart';
-import 'core/utils/version_loader.dart';
 import 'dal/local/browser_storage_adapter.dart';
 import 'dal/remote/auth_session_client.dart';
 import 'dal/remote/gateway_http_client.dart';
 import 'dal/remote/support_api_client.dart';
 import 'dal/remote/support_metrics_client.dart';
+import 'dal/remote/version_loader.dart';
 import 'domain/controllers/auth_session_controller.dart';
 import 'domain/controllers/support_tickets_controller.dart';
 import 'domain/repositories/auth_repository.dart';
@@ -17,6 +17,8 @@ import 'domain/repositories/support_repository.dart';
 import 'domain/services/auth_session_service.dart';
 import 'domain/services/support_metrics_service.dart';
 import 'domain/services/support_ticket_service.dart';
+import 'presentation/frontend/handlers/observable_listenable.dart';
+import 'presentation/frontend/handlers/theme_mode_mapper.dart';
 import 'presentation/frontend/widgets/auth_bootstrap_screen.dart';
 
 /// Dependency graph for the Supports web portal.
@@ -81,7 +83,7 @@ class SupportsDependencies {
 
     final AuthSessionController authController = AuthSessionController(
       authService: authService,
-      versionLoader: versionLoader,
+      loadVersion: versionLoader.load,
       config: config,
       autoRedirectWhenUnauthenticated: autoRedirectWhenUnauthenticated,
     );
@@ -121,12 +123,14 @@ class SupportsApp extends StatefulWidget {
     this.initialUri,
     this.autoBootstrap = true,
     this.openExternalUrl,
+    this.avatarImageProviderBuilder,
   });
 
   final SupportsDependencies? dependencies;
   final Uri? initialUri;
   final bool autoBootstrap;
   final Future<void> Function(Uri uri)? openExternalUrl;
+  final ImageProvider<Object> Function(Uri uri)? avatarImageProviderBuilder;
 
   @override
   State<SupportsApp> createState() => _SupportsAppState();
@@ -157,12 +161,13 @@ class _SupportsAppState extends State<SupportsApp> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _deps.authController,
+      listenable: ObservableListenable(_deps.authController),
       builder: (BuildContext context, Widget? _) {
         final bool minimal3d =
             _deps.authController.profile?.minimal3dMode ?? false;
-        final ThemeMode themeMode =
-            _deps.authController.profile?.resolvedThemeMode ?? ThemeMode.system;
+        final ThemeMode themeMode = mapUserThemePreference(
+          _deps.authController.profile?.themePreference,
+        );
 
         return MaterialApp(
           title: _deps.config.appDisplayName,
@@ -174,6 +179,7 @@ class _SupportsAppState extends State<SupportsApp> {
             authController: _deps.authController,
             ticketsController: _deps.ticketsController,
             openExternalUrl: widget.openExternalUrl,
+            avatarImageProviderBuilder: widget.avatarImageProviderBuilder,
           ),
         );
       },

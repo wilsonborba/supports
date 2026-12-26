@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'dart:developer' as developer;
 
 import 'settings.dart';
 
@@ -35,7 +35,7 @@ class SupportsLogger {
   final DateTime Function() _clock;
 
   static void _defaultSink(String line) {
-    debugPrint(line);
+    developer.log(line, name: 'supports');
   }
 
   static DateTime _defaultClock() => DateTime.now().toUtc();

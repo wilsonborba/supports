@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -15,14 +16,35 @@ import 'package:supports/domain/models/support_enums.dart';
 import 'package:supports/domain/models/support_message.dart';
 import 'package:supports/domain/models/support_metrics_summary.dart';
 import 'package:supports/domain/models/support_ticket.dart';
+import 'package:supports/domain/models/user_profile.dart';
 import 'package:supports/domain/repositories/auth_repository.dart';
 import 'package:supports/domain/repositories/support_metrics_repository.dart';
 import 'package:supports/domain/repositories/support_repository.dart';
 import 'package:supports/domain/services/auth_session_service.dart';
 import 'package:supports/domain/services/support_metrics_service.dart';
 import 'package:supports/domain/services/support_ticket_service.dart';
+import 'package:supports/presentation/frontend/handlers/support_reports_adapter.dart';
+import 'package:supports/presentation/frontend/handlers/theme_mode_mapper.dart';
 
 void main() {
+  group('UserThemePreference and presentation mapping', () {
+    test('maps pure Dart UserThemePreference to Flutter ThemeMode in presentation', () {
+      expect(
+        mapUserThemePreference(UserThemePreference.dark),
+        ThemeMode.dark,
+      );
+      expect(
+        mapUserThemePreference(UserThemePreference.light),
+        ThemeMode.light,
+      );
+      expect(
+        mapUserThemePreference(UserThemePreference.system),
+        ThemeMode.system,
+      );
+      expect(mapUserThemePreference(null), ThemeMode.system);
+    });
+  });
+
   group('AuthSessionService SSO and prefill preservation', () {
     test('persists ?app= prefill on unauthenticated visit and restores it after /sync exchange', () async {
       bool hasSession = false;
@@ -99,6 +121,7 @@ void main() {
       expect(second.isAuthenticated, isTrue);
       expect(second.exchangedToken, isTrue);
       expect(second.profile?.userUuidId, 'u-99');
+      expect(second.profile?.themePreference, UserThemePreference.dark);
       expect(second.prefill.sourceApp, 'annotations');
       expect(second.prefill.category, SupportCategory.bug);
       expect(storage.lastReplacedPath, '/?app=annotations&category=bug');
@@ -231,7 +254,6 @@ void main() {
       expect(created, isNotNull);
       expect(created!.messages.first.attachmentReference, 'att-upload-1');
 
-      // Non-admin cannot set status to resolved.
       final SupportTicket? forbidden = await controller.transitionTicketStatus(
         ticket: created,
         targetStatus: SupportTicketStatus.resolved,
@@ -243,7 +265,6 @@ void main() {
         contains('only set status to closed or open'),
       );
 
-      // Non-admin can close own ticket while keeping messages intact.
       final SupportTicket? closed = await controller.transitionTicketStatus(
         ticket: created,
         targetStatus: SupportTicketStatus.closed,
@@ -256,8 +277,8 @@ void main() {
     });
   });
 
-  group('SupportMetricsClient and SupportMetricsService', () {
-    test('computes open, resolved, average response, and reports_view datasets', () async {
+  group('SupportMetricsClient, SupportMetricsService, and SupportReportsAdapter', () {
+    test('computes open, resolved, average response, and presentation reports_view datasets', () async {
       final GatewayHttpClient gateway = GatewayHttpClient(
         httpClient: MockClient((_) async => http.Response('Not Found', 404)),
         browserStorage: InMemoryBrowserStorageAdapter(),
@@ -343,16 +364,27 @@ void main() {
         summary.reportsDetailUri.toString(),
         'https://reports.asodya.com/projects/support/reports/support-overview?lang=en',
       );
+      expect(
+        SupportReportsAdapter.buildReportUri(
+          portalBaseUri: summary.reportsPortalUri,
+          project: 'support',
+          report: 'support-overview',
+          lang: 'en',
+        ),
+        summary.reportsDetailUri,
+      );
 
-      final DatasetPage kpiPage = summary.toKpiDatasetPage();
+      final DatasetPage kpiPage = SupportReportsAdapter.toKpiDatasetPage(summary);
       expect(kpiPage.rows.first['open_tickets'], 1);
       expect(kpiPage.rows.first['resolved_tickets'], 1);
       expect(kpiPage.rows.first['avg_response_hours'], closeTo(1.5, 0.01));
 
-      final DatasetPage statusPage = summary.toStatusBreakdownDatasetPage();
+      final DatasetPage statusPage =
+          SupportReportsAdapter.toStatusBreakdownDatasetPage(summary);
       expect(statusPage.rows, hasLength(4));
 
-      final DatasetPage appPage = summary.toAppBreakdownDatasetPage();
+      final DatasetPage appPage =
+          SupportReportsAdapter.toAppBreakdownDatasetPage(summary);
       expect(appPage.rows, hasLength(2));
     });
   });

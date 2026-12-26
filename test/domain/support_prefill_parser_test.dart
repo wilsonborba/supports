@@ -1,8 +1,8 @@
-import 'package:asodya_ui/asodya_ui.dart';
+import 'package:asodya_ui/domain/models/asodya_app_id.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supports/core/utils/support_prefill_parser.dart';
 import 'package:supports/domain/models/support_enums.dart';
 import 'package:supports/domain/models/support_prefill.dart';
+import 'package:supports/domain/services/support_prefill_parser.dart';
 
 void main() {
   group('SupportPrefillParser', () {

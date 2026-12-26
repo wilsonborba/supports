@@ -1,5 +1,5 @@
-import 'package:asodya_ui/asodya_ui.dart';
-import 'package:flutter/foundation.dart';
+import 'package:asodya_ui/domain/models/asodya_app_id.dart';
+import 'package:meta/meta.dart';
 
 import 'support_enums.dart';
 

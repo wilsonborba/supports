@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
-import 'package:reports_view/reports_view.dart';
+import 'package:meta/meta.dart';
 
+import '../../core/utils/collection_equals.dart';
 import 'support_enums.dart';
 
 /// Indicates whether personal ticket metrics were loaded from the Reports
@@ -11,8 +11,7 @@ enum SupportMetricsSource {
 }
 
 /// Immutable personal support statistics summary for the authenticated user,
-/// with deep links to `https://reports.asodya.com` and `reports_view` dataset
-/// adapters for dashboard charts.
+/// with deep links to `https://reports.asodya.com`.
 @immutable
 class SupportMetricsSummary {
   SupportMetricsSummary({
@@ -32,8 +31,10 @@ class SupportMetricsSummary {
     Map<SupportCategory, int> ticketsByCategory = const <SupportCategory, int>{},
     Map<SupportPriority, int> ticketsByPriority = const <SupportPriority, int>{},
   }) : ticketsByApp = Map<String, int>.unmodifiable(ticketsByApp),
-       ticketsByCategory = Map<SupportCategory, int>.unmodifiable(ticketsByCategory),
-       ticketsByPriority = Map<SupportPriority, int>.unmodifiable(ticketsByPriority);
+       ticketsByCategory =
+           Map<SupportCategory, int>.unmodifiable(ticketsByCategory),
+       ticketsByPriority =
+           Map<SupportPriority, int>.unmodifiable(ticketsByPriority);
 
   final int totalTickets;
   final int openTickets;
@@ -55,154 +56,13 @@ class SupportMetricsSummary {
 
   int get completedTickets => resolvedTickets + closedTickets;
 
-  /// Human-readable average response duration (e.g. `1h 25m`, `18m`, or `N/A`).
-  String get formattedAverageResponse => formatDurationShort(averageResponseDuration);
+  /// Human-readable average response duration (for example `1h 25m`, `18m`, or `N/A`).
+  String get formattedAverageResponse =>
+      formatDurationShort(averageResponseDuration);
 
   /// Human-readable average resolution duration.
   String get formattedAverageResolution =>
       formatDurationShort(averageResolutionDuration);
-
-  /// Builds a `reports_view` [DatasetPage] suitable for [KpiTiles].
-  DatasetPage toKpiDatasetPage() {
-    final double? avgResponseHours = averageResponseDuration == null
-        ? null
-        : averageResponseDuration!.inMinutes / 60.0;
-    return DatasetPage(
-      descriptor: const DatasetDescriptor(
-        datasetId: 'support_personal_kpi',
-        title: 'Personal Support Summary',
-        description: 'Open, resolved, and response time metrics for your tickets.',
-        equation: null,
-        dataTier: 'real',
-        visibility: 'private',
-        fields: <FieldInfo>[
-          FieldInfo(
-            name: 'open_tickets',
-            label: 'Open',
-            type: 'integer',
-            role: 'measure',
-          ),
-          FieldInfo(
-            name: 'resolved_tickets',
-            label: 'Resolved',
-            type: 'integer',
-            role: 'measure',
-          ),
-          FieldInfo(
-            name: 'total_tickets',
-            label: 'Total',
-            type: 'integer',
-            role: 'measure',
-          ),
-          FieldInfo(
-            name: 'avg_response_hours',
-            label: 'Avg Response',
-            type: 'float',
-            role: 'measure',
-            unit: 'h',
-            decimals: 1,
-          ),
-        ],
-        filters: <FilterInfo>[],
-      ),
-      rows: <Map<String, dynamic>>[
-        <String, dynamic>{
-          'open_tickets': openTickets,
-          'resolved_tickets': resolvedTickets,
-          'total_tickets': totalTickets,
-          'avg_response_hours': avgResponseHours,
-        },
-      ],
-      offset: 0,
-      limit: 1,
-      totalRows: 1,
-    );
-  }
-
-  /// Builds a `reports_view` [DatasetPage] grouped by ticket status.
-  DatasetPage toStatusBreakdownDatasetPage() {
-    final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[
-      <String, dynamic>{'status': 'Open', 'ticket_count': openTickets},
-      <String, dynamic>{'status': 'Pending', 'ticket_count': pendingTickets},
-      <String, dynamic>{'status': 'Resolved', 'ticket_count': resolvedTickets},
-      <String, dynamic>{'status': 'Closed', 'ticket_count': closedTickets},
-    ];
-    return DatasetPage(
-      descriptor: const DatasetDescriptor(
-        datasetId: 'support_status_breakdown',
-        title: 'Tickets by Status',
-        description: 'Distribution of your support tickets by lifecycle status.',
-        equation: null,
-        dataTier: 'real',
-        visibility: 'private',
-        fields: <FieldInfo>[
-          FieldInfo(
-            name: 'status',
-            label: 'Status',
-            type: 'string',
-            role: 'dimension',
-          ),
-          FieldInfo(
-            name: 'ticket_count',
-            label: 'Tickets',
-            type: 'integer',
-            role: 'measure',
-          ),
-        ],
-        filters: <FilterInfo>[],
-      ),
-      rows: rows,
-      offset: 0,
-      limit: rows.length,
-      totalRows: rows.length,
-    );
-  }
-
-  /// Builds a `reports_view` [DatasetPage] grouped by `source_app`.
-  DatasetPage toAppBreakdownDatasetPage() {
-    final List<MapEntry<String, int>> entries = ticketsByApp.entries.toList()
-      ..sort((MapEntry<String, int> a, MapEntry<String, int> b) {
-        final int byCount = b.value.compareTo(a.value);
-        return byCount != 0 ? byCount : a.key.compareTo(b.key);
-      });
-    final List<Map<String, dynamic>> rows = entries
-        .map(
-          (MapEntry<String, int> entry) => <String, dynamic>{
-            'source_app': entry.key,
-            'ticket_count': entry.value,
-          },
-        )
-        .toList();
-    return DatasetPage(
-      descriptor: const DatasetDescriptor(
-        datasetId: 'support_app_breakdown',
-        title: 'Tickets by Application',
-        description: 'Distribution of your support tickets across Asodya apps.',
-        equation: null,
-        dataTier: 'real',
-        visibility: 'private',
-        fields: <FieldInfo>[
-          FieldInfo(
-            name: 'source_app',
-            label: 'Application',
-            type: 'string',
-            role: 'dimension',
-          ),
-          FieldInfo(
-            name: 'ticket_count',
-            label: 'Tickets',
-            type: 'integer',
-            role: 'measure',
-          ),
-        ],
-        filters: <FilterInfo>[],
-      ),
-      rows: rows,
-      offset: 0,
-      limit: rows.length,
-      totalRows: rows.length,
-    );
-  }
 
   static String formatDurationShort(Duration? duration) {
     if (duration == null) {
@@ -238,9 +98,9 @@ class SupportMetricsSummary {
         other.unreadMessages == unreadMessages &&
         other.averageResponseDuration == averageResponseDuration &&
         other.averageResolutionDuration == averageResolutionDuration &&
-        mapEquals(other.ticketsByApp, ticketsByApp) &&
-        mapEquals(other.ticketsByCategory, ticketsByCategory) &&
-        mapEquals(other.ticketsByPriority, ticketsByPriority) &&
+        mapsEqual(other.ticketsByApp, ticketsByApp) &&
+        mapsEqual(other.ticketsByCategory, ticketsByCategory) &&
+        mapsEqual(other.ticketsByPriority, ticketsByPriority) &&
         other.reportsPortalUri == reportsPortalUri &&
         other.reportsDetailUri == reportsDetailUri &&
         other.computedAt.isAtSameMomentAs(computedAt) &&

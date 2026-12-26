@@ -1,11 +1,11 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 import '../../core/logs.dart';
 import '../../core/settings.dart';
-import '../../core/utils/support_prefill_parser.dart';
 import '../models/support_prefill.dart';
 import '../models/user_profile.dart';
 import '../repositories/auth_repository.dart';
+import 'support_prefill_parser.dart';
 
 /// Outcome of the Auth-First session bootstrap sequence.
 @immutable
@@ -58,21 +58,13 @@ class AuthSessionService {
   final SupportsConfig _config;
 
   /// Bootstraps an authenticated session without any public landing page.
-  ///
-  /// 1. Extracts `?app=<slug>` prefill from [initialUri] (falling back to any
-  ///    prefill persisted in browser `sessionStorage` prior to SSO redirect).
-  /// 2. If [initialUri] is the `/sync` callback with `auth_exchange_token`,
-  ///    redeems the one-time token via `POST /apps/api/v1/exchange` (`app: supports`)
-  ///    and scrubs the token from browser history.
-  /// 3. Probes `GET /user/profile/v1/` using wildcard `.asodya.com` cookies.
-  /// 4. When unauthenticated, persists any active prefill and returns the
-  ///    `auth.asodya.com` sign-in URI for immediate redirect.
   Future<AuthBootstrapResult> bootstrapSession({Uri? initialUri}) async {
     final Uri uri = initialUri ?? _repository.currentUri();
     final SupportPrefill urlPrefill = SupportPrefillParser.parseUri(uri);
     final SupportPrefill? savedPrefill = _repository.loadSavedPrefill();
-    final SupportPrefill resolvedPrefill =
-        urlPrefill.hasPrefill ? urlPrefill : (savedPrefill ?? SupportPrefill.empty);
+    final SupportPrefill resolvedPrefill = urlPrefill.hasPrefill
+        ? urlPrefill
+        : (savedPrefill ?? SupportPrefill.empty);
 
     bool exchanged = false;
     final String? exchangeToken = _extractExchangeToken(uri);

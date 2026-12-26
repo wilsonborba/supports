@@ -1,12 +1,14 @@
-import 'package:flutter/foundation.dart';
-
 import '../../core/logs.dart';
 import '../../core/settings.dart';
 import '../../core/utils/api_envelope.dart';
-import '../../core/utils/version_loader.dart';
+import '../../core/utils/observable_controller.dart';
+import '../../core/utils/version_formatter.dart';
 import '../models/support_prefill.dart';
 import '../models/user_profile.dart';
 import '../services/auth_session_service.dart';
+
+/// Callback that loads deployment version metadata.
+typedef VersionMetadataLoader = Future<AppVersionInfo> Function();
 
 /// Lifecycle states of the Auth-First session bootstrap.
 enum AuthSessionStatus {
@@ -17,21 +19,21 @@ enum AuthSessionStatus {
   error,
 }
 
-/// Reactive state controller managing wildcard `.asodya.com` SSO authentication,
+/// Framework-independent reactive controller managing wildcard `.asodya.com` SSO,
 /// user identity, `?app=<slug>` prefill, and Rule 29 version metadata.
-class AuthSessionController extends ChangeNotifier {
+class AuthSessionController extends SupportsObservable {
   AuthSessionController({
     required AuthSessionService authService,
-    required VersionLoader versionLoader,
+    required VersionMetadataLoader loadVersion,
     SupportsConfig config = defaultSupportsConfig,
     this.autoRedirectWhenUnauthenticated = true,
   }) : _authService = authService,
-       _versionLoader = versionLoader,
+       _loadVersion = loadVersion,
        _config = config,
        _versionInfo = AppVersionInfo.fallback(config);
 
   final AuthSessionService _authService;
-  final VersionLoader _versionLoader;
+  final VersionMetadataLoader _loadVersion;
   final SupportsConfig _config;
 
   /// When true, unauthenticated visits trigger an immediate redirect to
@@ -65,7 +67,7 @@ class AuthSessionController extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
-    final Future<AppVersionInfo> versionFuture = _versionLoader.load();
+    final Future<AppVersionInfo> versionFuture = _loadVersion();
 
     try {
       final AuthBootstrapResult result = await _authService.bootstrapSession(

@@ -8,6 +8,7 @@ import '../../../domain/controllers/support_tickets_controller.dart';
 import '../../../domain/models/support_metrics_summary.dart';
 import '../../../domain/models/support_prefill.dart';
 import '../../../domain/models/user_profile.dart';
+import '../handlers/observable_listenable.dart';
 
 /// Auth-First bootstrap screen for `supports.asodya.com`.
 ///
@@ -21,11 +22,13 @@ class AuthBootstrapScreen extends StatefulWidget {
     required this.authController,
     required this.ticketsController,
     this.openExternalUrl,
+    this.avatarImageProviderBuilder,
   });
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final Future<void> Function(Uri uri)? openExternalUrl;
+  final ImageProvider<Object> Function(Uri uri)? avatarImageProviderBuilder;
 
   @override
   State<AuthBootstrapScreen> createState() => _AuthBootstrapScreenState();
@@ -83,8 +86,8 @@ class _AuthBootstrapScreenState extends State<AuthBootstrapScreen> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
-        widget.authController,
-        widget.ticketsController,
+        ObservableListenable(widget.authController),
+        ObservableListenable(widget.ticketsController),
       ]),
       builder: (BuildContext context, Widget? _) {
         final AuthSessionController auth = widget.authController;
@@ -98,7 +101,10 @@ class _AuthBootstrapScreenState extends State<AuthBootstrapScreen> {
                   _PortalHeaderBar(
                     profile: auth.profile!,
                     avatarUri: auth.avatarUri,
-                    onOpenProfile: () => _launchExternal(config.profilePortalUri),
+                    avatarImageProviderBuilder:
+                        widget.avatarImageProviderBuilder,
+                    onOpenProfile: () =>
+                        _launchExternal(config.profilePortalUri),
                     onSignOut: () => auth.signOut(),
                   ),
                 Expanded(
@@ -154,7 +160,8 @@ class _AuthBootstrapScreenState extends State<AuthBootstrapScreen> {
       case AuthSessionStatus.error:
         return _CenteredStatusShell(
           title: 'Supports',
-          subtitle: auth.errorMessage ?? 'Unable to verify your Asodya session.',
+          subtitle:
+              auth.errorMessage ?? 'Unable to verify your Asodya session.',
           accentEdge: AsodyaAccentEdge.left,
           isError: true,
           child: AsodyaButton(
@@ -259,12 +266,14 @@ class _PortalHeaderBar extends StatelessWidget {
     required this.avatarUri,
     required this.onOpenProfile,
     required this.onSignOut,
+    this.avatarImageProviderBuilder,
   });
 
   final UserProfile profile;
   final Uri? avatarUri;
   final VoidCallback onOpenProfile;
   final VoidCallback onSignOut;
+  final ImageProvider<Object> Function(Uri uri)? avatarImageProviderBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -293,6 +302,7 @@ class _PortalHeaderBar extends StatelessWidget {
           _AvatarIdentityChip(
             profile: profile,
             avatarUri: avatarUri,
+            avatarImageProviderBuilder: avatarImageProviderBuilder,
             onTap: onOpenProfile,
           ),
           const SizedBox(width: AsodyaSpacing.sm),
@@ -308,23 +318,55 @@ class _PortalHeaderBar extends StatelessWidget {
   }
 }
 
-class _AvatarIdentityChip extends StatelessWidget {
+class _AvatarIdentityChip extends StatefulWidget {
   const _AvatarIdentityChip({
     required this.profile,
     required this.avatarUri,
     required this.onTap,
+    this.avatarImageProviderBuilder,
   });
 
   final UserProfile profile;
   final Uri? avatarUri;
   final VoidCallback onTap;
+  final ImageProvider<Object> Function(Uri uri)? avatarImageProviderBuilder;
+
+  @override
+  State<_AvatarIdentityChip> createState() => _AvatarIdentityChipState();
+}
+
+class _AvatarIdentityChipState extends State<_AvatarIdentityChip> {
+  bool _avatarLoadFailed = false;
+
+  @override
+  void didUpdateWidget(covariant _AvatarIdentityChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.avatarUri != widget.avatarUri) {
+      _avatarLoadFailed = false;
+    }
+  }
+
+  void _handleAvatarLoadError(Object error, StackTrace? stackTrace) {
+    if (!mounted || _avatarLoadFailed) {
+      return;
+    }
+    setState(() {
+      _avatarLoadFailed = true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
+    final Uri? uri = widget.avatarUri;
+    final bool showImage = uri != null && !_avatarLoadFailed;
+    final ImageProvider<Object>? imageProvider = showImage
+        ? (widget.avatarImageProviderBuilder?.call(uri) ??
+            NetworkImage(uri.toString()))
+        : null;
 
     return InkWell(
-      onTap: onTap,
+      onTap: widget.onTap,
       borderRadius: AsodyaRadius.controlBorder,
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -338,21 +380,21 @@ class _AvatarIdentityChip extends StatelessWidget {
               radius: 14,
               backgroundColor: ext.colors.brandPurple.withValues(alpha: 0.2),
               foregroundColor: ext.colors.inkPrimary,
-              backgroundImage: avatarUri == null
+              backgroundImage: imageProvider,
+              onBackgroundImageError:
+                  imageProvider == null ? null : _handleAvatarLoadError,
+              child: showImage
                   ? null
-                  : NetworkImage(avatarUri.toString()),
-              child: avatarUri == null
-                  ? Text(
-                      profile.initials,
+                  : Text(
+                      widget.profile.initials,
                       style: Theme.of(context).textTheme.labelSmall,
-                    )
-                  : null,
+                    ),
             ),
             const SizedBox(width: AsodyaSpacing.xs),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 180),
               child: AsodyaTruncatedText(
-                profile.displayName,
+                widget.profile.displayName,
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ),
@@ -425,7 +467,8 @@ class _AuthenticatedWorkspaceStub extends StatelessWidget {
                       prefill.sourceApp != null) ...<Widget>[
                     const SizedBox(height: AsodyaSpacing.md),
                     AsodyaBadge(
-                      label: 'Prefilled source app: ${prefill.sourceAppDisplayName}',
+                      label:
+                          'Prefilled source app: ${prefill.sourceAppDisplayName}',
                       tone: AsodyaBadgeTone.info,
                     ),
                   ],
@@ -459,7 +502,8 @@ class _AuthenticatedWorkspaceStub extends StatelessWidget {
                         label: 'Manage Profile',
                         variant: AsodyaButtonVariant.ghost,
                         size: AsodyaButtonSize.small,
-                        onPressed: () => onOpenExternal(config.profilePortalUri),
+                        onPressed: () =>
+                            onOpenExternal(config.profilePortalUri),
                       ),
                     ],
                   ),
