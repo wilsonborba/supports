@@ -14,4 +14,13 @@ class ObservableListenable implements Listenable {
   @override
   void removeListener(VoidCallback listener) =>
       _observable.removeListener(listener);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ObservableListenable &&
+          identical(other._observable, _observable));
+
+  @override
+  int get hashCode => identityHashCode(_observable);
 }

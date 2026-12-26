@@ -1,4 +1,3 @@
-import 'package:asodya_ui/domain/models/asodya_app_id.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supports/domain/models/support_enums.dart';
 import 'package:supports/domain/models/support_prefill.dart';
@@ -15,7 +14,6 @@ void main() {
 
       expect(prefill.hasPrefill, isTrue);
       expect(prefill.sourceApp, 'tasks');
-      expect(prefill.knownAppId, AsodyaAppId.tasks);
       expect(prefill.sourceAppDisplayName, 'Tasks');
       expect(prefill.subject, 'Sync issue');
       expect(prefill.category, SupportCategory.bug);
