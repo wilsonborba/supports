@@ -1,7 +1,24 @@
-import 'package:asodya_ui/domain/models/asodya_app_id.dart';
 import 'package:meta/meta.dart';
 
 import 'support_enums.dart';
+
+/// Pure Dart display name lookup for known Asodya application and portal slugs.
+const Map<String, String> _knownAppDisplayNames = <String, String>{
+  'asodya': 'Asodya',
+  'domain': 'Asodya',
+  'asodya-domain': 'Asodya',
+  'tasks': 'Tasks',
+  'annotations': 'Annotations',
+  'certifications': 'Certifications',
+  'cortex': 'Cortex',
+  'reports': 'Reports',
+  'parallax': 'Parallax',
+  'oryzelo': 'Oryzelo',
+  'oryzaelo': 'Oryzelo',
+  'supports': 'Support',
+  'profile': 'Profile',
+  'admin': 'Admin',
+};
 
 /// Immutable ticket creation prefill parsed from query parameters such as
 /// `https://supports.asodya.com/?app=tasks` and preserved across SSO redirects.
@@ -27,29 +44,22 @@ class SupportPrefill {
       category != null ||
       priority != null;
 
-  /// Resolves the canonical [AsodyaAppId] when [sourceApp] matches a known
-  /// Asodya application or portal slug.
-  AsodyaAppId? get knownAppId {
-    final String? slug = sourceApp;
+  /// Human-readable display label for [sourceApp].
+  String? get sourceAppDisplayName {
+    final String? slug = sourceApp?.trim().toLowerCase();
     if (slug == null || slug.isEmpty) {
       return null;
     }
-    if (slug == 'domain' || slug == 'asodya-domain') {
-      return AsodyaAppId.asodya;
-    }
-    if (slug == 'oryzaelo') {
-      return AsodyaAppId.oryzelo;
-    }
-    return AsodyaAppId.fromSlug(slug);
+    return _knownAppDisplayNames[slug] ?? sourceApp;
   }
 
-  /// Human-readable display label for [sourceApp].
-  String? get sourceAppDisplayName {
-    final AsodyaAppId? known = knownAppId;
-    if (known != null) {
-      return known.displayName;
+  /// Resolves a canonical display name for any [appSlug].
+  static String displayNameForSlug(String appSlug) {
+    final String normalized = appSlug.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      return 'General';
     }
-    return sourceApp;
+    return _knownAppDisplayNames[normalized] ?? appSlug.trim();
   }
 
   SupportPrefill copyWith({
