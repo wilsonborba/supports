@@ -10,6 +10,7 @@ class SupportsConfig {
     this.supportsBaseUrl = _envSupportsBaseUrl,
     this.reportsBaseUrl = _envReportsBaseUrl,
     this.profileBaseUrl = _envProfileBaseUrl,
+    this.adminBaseUrl = _envAdminBaseUrl,
     this.asodyaBaseUrl = _envAsodyaBaseUrl,
     this.appSlug = 'supports',
     this.appDisplayName = 'Supports',
@@ -62,6 +63,11 @@ class SupportsConfig {
   static const String _envProfileBaseUrl = String.fromEnvironment(
     'PROFILE_BASE_URL',
     defaultValue: 'https://profile.asodya.com',
+  );
+
+  static const String _envAdminBaseUrl = String.fromEnvironment(
+    'ADMIN_BASE_URL',
+    defaultValue: 'https://admin.asodya.com',
   );
 
   static const String _envAsodyaBaseUrl = String.fromEnvironment(
@@ -118,6 +124,7 @@ class SupportsConfig {
   final String supportsBaseUrl;
   final String reportsBaseUrl;
   final String profileBaseUrl;
+  final String adminBaseUrl;
   final String asodyaBaseUrl;
   final String appSlug;
   final String appDisplayName;
@@ -178,6 +185,7 @@ class SupportsConfig {
 
   Uri get reportsPortalUri => Uri.parse(reportsBaseUrl);
   Uri get profilePortalUri => Uri.parse(profileBaseUrl);
+  Uri get adminPortalUri => Uri.parse(adminBaseUrl);
   Uri get supportsPortalUri => Uri.parse(supportsBaseUrl);
   Uri get asodyaHomeUri => Uri.parse(asodyaBaseUrl);
   Uri get asodyaAboutUri => _portalUri(asodyaBaseUrl, '/about');
