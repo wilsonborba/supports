@@ -1,6 +1,6 @@
-import '../../domain/models/support_enums.dart';
-import '../../domain/models/support_prefill.dart';
-import '../settings.dart';
+import '../../core/settings.dart';
+import '../models/support_enums.dart';
+import '../models/support_prefill.dart';
 
 /// Parses and sanitizes `?app=<slug>` and optional ticket prefill parameters
 /// from incoming Supports portal URLs.
@@ -24,8 +24,10 @@ abstract final class SupportPrefillParser {
     final String? rawApp = params['app'] ?? params['source_app'];
     final String? sourceApp = normalizeAppSlug(rawApp);
     final String? subject = normalizeSubject(params['subject']);
-    final SupportCategory? category = SupportCategory.tryParse(params['category']);
-    final SupportPriority? priority = SupportPriority.tryParse(params['priority']);
+    final SupportCategory? category =
+        SupportCategory.tryParse(params['category']);
+    final SupportPriority? priority =
+        SupportPriority.tryParse(params['priority']);
 
     return SupportPrefill(
       sourceApp: sourceApp,
@@ -38,7 +40,7 @@ abstract final class SupportPrefillParser {
   /// Validates and normalizes an application slug for `source_app`.
   ///
   /// Returns `null` when [raw] is empty or violates the gateway 2..64 character
-  /// alphanumeric/underscore/hyphen rule.
+  /// alphanumeric, underscore, or hyphen rule.
   static String? normalizeAppSlug(String? raw) {
     if (raw == null) {
       return null;

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
+
+import 'collection_equals.dart';
 
 /// Rule 28 Option 2 structured application message.
 ///
@@ -26,14 +28,20 @@ class ApiEnvelopeMessage {
     return other is ApiEnvelopeMessage &&
         other.code == code &&
         other.text == text &&
-        mapEquals(other.details, details);
+        mapsEqual(other.details, details);
   }
 
   @override
   int get hashCode => Object.hash(
     code,
     text,
-    details == null ? null : Object.hashAll(details!.entries.map((e) => Object.hash(e.key, e.value))),
+    details == null
+        ? null
+        : Object.hashAll(
+            details!.entries.map(
+              (MapEntry<String, dynamic> e) => Object.hash(e.key, e.value),
+            ),
+          ),
   );
 
   @override

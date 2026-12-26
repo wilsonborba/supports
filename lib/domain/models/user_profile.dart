@@ -1,7 +1,29 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:meta/meta.dart';
 
 import '../../core/settings.dart';
+import '../../core/utils/collection_equals.dart';
+
+/// Pure Dart representation of the user's shared Asodya theme preference.
+enum UserThemePreference {
+  system('system'),
+  light('light'),
+  dark('dark');
+
+  const UserThemePreference(this.apiValue);
+
+  final String apiValue;
+
+  static UserThemePreference parse(String? raw) {
+    switch ((raw ?? '').trim().toLowerCase()) {
+      case 'light':
+        return UserThemePreference.light;
+      case 'dark':
+        return UserThemePreference.dark;
+      default:
+        return UserThemePreference.system;
+    }
+  }
+}
 
 /// Connected application activity summary returned by `GET /user/profile/v1/`.
 @immutable
@@ -134,6 +156,10 @@ class UserProfile {
       (avatarReference != null && avatarReference!.trim().isNotEmpty) ||
       (avatarUrl != null && avatarUrl!.trim().isNotEmpty);
 
+  /// Pure Dart theme preference derived from `theme_mode`.
+  UserThemePreference get themePreference =>
+      UserThemePreference.parse(themeModePreference);
+
   /// Best human-readable display name for UI headers and avatar menus.
   String get displayName {
     final String full = <String>[
@@ -162,18 +188,6 @@ class UserProfile {
       return tokens.first.substring(0, 1).toUpperCase();
     }
     return '${tokens.first[0]}${tokens[1][0]}'.toUpperCase();
-  }
-
-  /// Resolves the shared Flutter [ThemeMode] from `theme_mode`.
-  ThemeMode get resolvedThemeMode {
-    switch (themeModePreference.trim().toLowerCase()) {
-      case 'light':
-        return ThemeMode.light;
-      case 'dark':
-        return ThemeMode.dark;
-      default:
-        return ThemeMode.system;
-    }
   }
 
   /// Resolves the absolute avatar image URI strictly under
@@ -263,7 +277,7 @@ class UserProfile {
     'theme_mode': themeModePreference,
     'minimal_3d_mode': minimal3dMode,
     'updated_at': updatedAt?.toUtc().toIso8601String(),
-    'connected_apps': connectedApps.map((e) => e.toJson()).toList(),
+    'connected_apps': connectedApps.map((ConnectedAppSummary e) => e.toJson()).toList(),
   };
 
   @override
@@ -295,7 +309,7 @@ class UserProfile {
         other.themeModePreference == themeModePreference &&
         other.minimal3dMode == minimal3dMode &&
         other.updatedAt == updatedAt &&
-        listEquals(other.connectedApps, connectedApps);
+        listsEqual(other.connectedApps, connectedApps);
   }
 
   @override

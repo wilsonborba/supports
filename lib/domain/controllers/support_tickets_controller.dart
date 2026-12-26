@@ -1,7 +1,6 @@
-import 'package:flutter/foundation.dart';
-
 import '../../core/logs.dart';
 import '../../core/utils/api_envelope.dart';
+import '../../core/utils/observable_controller.dart';
 import '../models/support_attachment.dart';
 import '../models/support_enums.dart';
 import '../models/support_message.dart';
@@ -10,9 +9,9 @@ import '../models/support_ticket.dart';
 import '../services/support_metrics_service.dart';
 import '../services/support_ticket_service.dart';
 
-/// Reactive state controller managing support tickets, thread detail,
-/// attachments, status transitions, and personal ticket metrics.
-class SupportTicketsController extends ChangeNotifier {
+/// Framework-independent reactive controller managing support tickets, thread
+/// detail, attachments, status transitions, and personal ticket metrics.
+class SupportTicketsController extends SupportsObservable {
   SupportTicketsController({
     required SupportTicketService ticketService,
     required SupportMetricsService metricsService,
@@ -149,7 +148,7 @@ class SupportTicketsController extends ChangeNotifier {
     }
   }
 
-  /// Appends a reply to the currently selected ticket (or [ticketId]).
+  /// Appends a reply to [ticketId].
   Future<SupportMessage?> replyToTicket({
     required String ticketId,
     required String body,
@@ -277,7 +276,8 @@ class SupportTicketsController extends ChangeNotifier {
   }
 
   void _replaceTicketInList(SupportTicket updated) {
-    final int index = _tickets.indexWhere((SupportTicket t) => t.id == updated.id);
+    final int index =
+        _tickets.indexWhere((SupportTicket t) => t.id == updated.id);
     if (index < 0) {
       _tickets = List<SupportTicket>.unmodifiable(<SupportTicket>[
         updated,

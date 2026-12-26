@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 /// Immutable runtime configuration for the Supports web portal (`supports.asodya.com`).
 @immutable
@@ -38,14 +38,14 @@ class SupportsConfig {
   static const String _envApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: _envDevelopmentMode
-        ? 'http://192.168.1.103:8101'
+        ? 'http://127.0.0.1:8101'
         : 'https://api.asodya.com',
   );
 
   static const String _envAuthBaseUrl = String.fromEnvironment(
     'AUTH_BASE_URL',
     defaultValue: _envDevelopmentMode
-        ? 'http://192.168.1.103:8100'
+        ? 'http://127.0.0.1:8100'
         : 'https://auth.asodya.com',
   );
 
