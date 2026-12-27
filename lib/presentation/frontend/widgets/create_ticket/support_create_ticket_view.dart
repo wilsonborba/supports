@@ -1,6 +1,7 @@
 import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/i18n/supports_strings.dart';
 import '../../../../core/settings.dart';
 import '../../../../domain/controllers/auth_session_controller.dart';
 import '../../../../domain/controllers/support_tickets_controller.dart';
@@ -13,10 +14,10 @@ import '../../components/support_feedback_banner.dart';
 import '../../handlers/support_app_catalog.dart';
 import '../../handlers/support_portal_handler.dart';
 
-/// Bounded ticket creation form (`maxWidth: 560px`, `AS3.RULE.01`) supporting
-/// `?app=<slug>` prefill preserved across SSO redirect, file upload up to
-/// 15 MiB (`POST /apps/support/v1/attachments`), and open-margin transparent
-/// 3D companion (`AsodyaFloatingAvatar`) on wide desktop viewports.
+/// Open-canvas ticket creation form (`AsodyaCanvasSection`, `maxWidth: 640px`,
+/// `AS3.LAWS.v1` Archetype C) supporting `?app=<slug>` prefill preserved across
+/// SSO redirect, file upload up to 15 MiB (`POST /apps/support/v1/attachments`),
+/// and open-margin transparent 3D companion (`AsodyaFloatingAvatar`) on desktop.
 class SupportCreateTicketView extends StatefulWidget {
   const SupportCreateTicketView({
     super.key,
@@ -24,12 +25,14 @@ class SupportCreateTicketView extends StatefulWidget {
     required this.ticketsController,
     required this.handler,
     required this.onOpenExternal,
+    this.strings,
   });
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final SupportPortalHandler handler;
   final Future<void> Function(Uri uri) onOpenExternal;
+  final SupportsStrings? strings;
 
   @override
   State<SupportCreateTicketView> createState() =>
@@ -45,6 +48,9 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
   late SupportPriority _priority;
   PendingAttachmentUpload? _pendingAttachment;
   String? _validationError;
+
+  SupportsStrings get _strings =>
+      widget.strings ?? SupportsStrings.of(SupportsLanguage.en);
 
   @override
   void initState() {
@@ -90,24 +96,27 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
   Future<void> _handleSubmit() async {
     final String body = _bodyController.text.trim();
     final String subject = _subjectController.text.trim();
+    final SupportsStrings s = _strings;
 
     if (body.isEmpty) {
       setState(() {
-        _validationError = 'Describe the issue before submitting your ticket.';
+        _validationError = s.descriptionRequiredError;
       });
       return;
     }
     if (body.length > SupportsConfig.maxMessageBodyLength) {
       setState(() {
-        _validationError =
-            'Message must not exceed ${SupportsConfig.maxMessageBodyLength} characters.';
+        _validationError = s.messageMaxLengthError(
+          SupportsConfig.maxMessageBodyLength,
+        );
       });
       return;
     }
     if (subject.length > SupportsConfig.maxSubjectLength) {
       setState(() {
-        _validationError =
-            'Subject must not exceed ${SupportsConfig.maxSubjectLength} characters.';
+        _validationError = s.subjectMaxLengthError(
+          SupportsConfig.maxSubjectLength,
+        );
       });
       return;
     }
@@ -143,6 +152,7 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
   @override
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
+    final SupportsStrings s = _strings;
     final SupportPrefill prefill = widget.authController.prefill;
     final bool isSubmitting = widget.ticketsController.isSubmitting;
     final bool minimal3d = AsodyaTheme.isMinimal3dMode(context);
@@ -168,49 +178,43 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                     final bool showSideCompanion =
                         AsodyaSpacing.isDesktop(constraints.maxWidth);
 
-                    final Widget formCard = AsodyaCard(
+                    final Widget formSection = AsodyaCanvasSection(
+                      title: s.createTicketTitle,
+                      lead: s.createTicketSubtitle,
+                      showTopDivider: false,
                       maxWidth: AsodyaSpacing.formMaxWidth,
-                      accentEdge: AsodyaAccentEdge.top,
-                      accentColor: ext.colors.brandPurple,
-                      padding: const EdgeInsets.all(AsodyaSpacing.xl),
+                      padding: EdgeInsets.zero,
+                      headerBottomSpacing: AsodyaSpacing.lg,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(
-                            'Create Support Ticket',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: AsodyaSpacing.xs),
-                          Text(
-                            'Share details about the app and issue so support staff can respond faster.',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: ext.colors.inkMuted),
-                          ),
                           if (prefill.hasPrefill &&
                               prefill.sourceApp != null) ...<Widget>[
-                            const SizedBox(height: AsodyaSpacing.md),
                             AsodyaBadge(
                               key: const ValueKey<String>(
                                 'create_ticket_prefill_badge',
                               ),
-                              label:
-                                  'Prefilled source app: ${prefill.sourceAppDisplayName}',
+                              label: s.prefilledSourceApp(
+                                prefill.sourceAppDisplayName ??
+                                    prefill.sourceApp!,
+                              ),
                               tone: AsodyaBadgeTone.info,
                               showDot: true,
                             ),
+                            const SizedBox(height: AsodyaSpacing.md),
                           ],
                           if (effectiveError != null) ...<Widget>[
-                            const SizedBox(height: AsodyaSpacing.md),
                             SupportFeedbackBanner(
                               message: effectiveError,
                               isError: true,
+                              dismissTooltip: s.dismissMessage,
                               onDismiss: () {
                                 setState(() => _validationError = null);
                                 widget.ticketsController.clearMessages();
                               },
                             ),
+                            const SizedBox(height: AsodyaSpacing.md),
                           ],
-                          const SizedBox(height: AsodyaSpacing.lg),
 
                           // Source app selector.
                           DropdownButtonFormField<String>(
@@ -219,8 +223,8 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                             ),
                             initialValue: _sourceApp,
                             isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Application',
+                            decoration: InputDecoration(
+                              labelText: s.applicationLabel,
                             ),
                             items: <DropdownMenuItem<String>>[
                               for (final SupportAppOption option in appOptions)
@@ -271,15 +275,17 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                                     ),
                                     initialValue: _category,
                                     isExpanded: true,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Category',
+                                    decoration: InputDecoration(
+                                      labelText: s.categoryLabel,
                                     ),
                                     items: <DropdownMenuItem<SupportCategory>>[
                                       for (final SupportCategory category
                                           in SupportCategory.values)
                                         DropdownMenuItem<SupportCategory>(
                                           value: category,
-                                          child: Text(category.label),
+                                          child: Text(
+                                            s.categoryName(category.apiValue),
+                                          ),
                                         ),
                                     ],
                                     onChanged: isSubmitting
@@ -298,15 +304,17 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                                     ),
                                     initialValue: _priority,
                                     isExpanded: true,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Priority',
+                                    decoration: InputDecoration(
+                                      labelText: s.priorityLabel,
                                     ),
                                     items: <DropdownMenuItem<SupportPriority>>[
                                       for (final SupportPriority priority
                                           in SupportPriority.values)
                                         DropdownMenuItem<SupportPriority>(
                                           value: priority,
-                                          child: Text(priority.label),
+                                          child: Text(
+                                            s.priorityName(priority.apiValue),
+                                          ),
                                         ),
                                     ],
                                     onChanged: isSubmitting
@@ -346,9 +354,9 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                             controller: _subjectController,
                             enabled: !isSubmitting,
                             maxLength: SupportsConfig.maxSubjectLength,
-                            decoration: const InputDecoration(
-                              labelText: 'Subject (optional)',
-                              hintText: 'Short summary of your request',
+                            decoration: InputDecoration(
+                              labelText: s.subjectLabel,
+                              hintText: s.subjectHint,
                             ),
                           ),
                           const SizedBox(height: AsodyaSpacing.md),
@@ -363,10 +371,9 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                             minLines: 4,
                             maxLines: 8,
                             maxLength: SupportsConfig.maxMessageBodyLength,
-                            decoration: const InputDecoration(
-                              labelText: 'Description',
-                              hintText:
-                                  'Explain what happened, steps to reproduce, or what you need help with.',
+                            decoration: InputDecoration(
+                              labelText: s.descriptionLabel,
+                              hintText: s.descriptionHint,
                               alignLabelWithHint: true,
                             ),
                           ),
@@ -382,7 +389,7 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                                 key: const ValueKey<String>(
                                   'create_ticket_attach_button',
                                 ),
-                                label: 'Attach File',
+                                label: s.attachFile,
                                 variant: AsodyaButtonVariant.secondary,
                                 size: AsodyaButtonSize.small,
                                 leading: const AsodyaIcon(
@@ -393,7 +400,7 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                                     isSubmitting ? null : _handlePickAttachment,
                               ),
                               Text(
-                                'Optional image or file, max 15 MiB.',
+                                s.attachmentSizeHint,
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: ext.colors.inkMuted),
                               ),
@@ -422,8 +429,8 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                                 label: widget
                                         .ticketsController
                                         .isUploadingAttachment
-                                    ? 'Uploading Attachment...'
-                                    : 'Submit Ticket',
+                                    ? s.uploadingAttachment
+                                    : s.submitTicket,
                                 variant: AsodyaButtonVariant.primary,
                                 loading: isSubmitting,
                                 leading: const AsodyaIcon(
@@ -433,7 +440,7 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                                 onPressed: isSubmitting ? null : _handleSubmit,
                               ),
                               AsodyaButton(
-                                label: 'View Tickets',
+                                label: s.viewTickets,
                                 variant: AsodyaButtonVariant.ghost,
                                 onPressed: isSubmitting
                                     ? null
@@ -448,45 +455,56 @@ class _SupportCreateTicketViewState extends State<SupportCreateTicketView> {
                     );
 
                     if (!showSideCompanion) {
-                      return Center(child: formCard);
+                      return Center(child: formSection);
                     }
 
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        formCard,
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: formSection,
+                          ),
+                        ),
                         const SizedBox(width: AsodyaSpacing.xxl),
                         SizedBox(
                           width: 280,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               if (!minimal3d) ...<Widget>[
-                                const AsodyaFloatingAvatar.forState(
-                                  state: AsodyaVisualState.emptyTickets,
-                                  height: 210,
+                                const Center(
+                                  child: AsodyaFloatingAvatar.forState(
+                                    state: AsodyaVisualState.emptyTickets,
+                                    height: 210,
+                                  ),
                                 ),
                                 const SizedBox(height: AsodyaSpacing.lg),
                               ],
-                              AsodyaCard(
-                                maxWidth: 280,
-                                accentEdge: AsodyaAccentEdge.left,
-                                accentColor: ext.colors.brandCyan,
-                                padding: AsodyaSpacing.cardPaddingCompact,
+                              Container(
+                                padding: const EdgeInsets.only(
+                                  top: AsodyaSpacing.md,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(color: ext.colors.border),
+                                  ),
+                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
                                     Text(
-                                      'Helpful details',
+                                      s.helpfulDetailsTitle,
                                       style: Theme.of(
                                         context,
                                       ).textTheme.titleSmall,
                                     ),
                                     const SizedBox(height: AsodyaSpacing.xs),
                                     Text(
-                                      'Include the page or action you ran, expected result, and screenshots up to 15 MiB.',
+                                      s.helpfulDetailsBody,
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall
