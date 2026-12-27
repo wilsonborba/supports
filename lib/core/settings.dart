@@ -84,12 +84,12 @@ class SupportsConfig {
 
   static const String _envAppVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.0.0',
+    defaultValue: '1.1.0',
   );
 
   static const String _envBuildNumber = String.fromEnvironment(
     'APP_BUILD_NUMBER',
-    defaultValue: '1',
+    defaultValue: '2',
   );
 
   static const String _envDeployedAt = String.fromEnvironment(
