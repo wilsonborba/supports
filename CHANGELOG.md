@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-27
+
+### Features
+
+- *(ui)* Upgrade `asodya_ui` to `v0.6.0` enforcing the `AS3.CHROME.MATRIX.01` responsive shell matrix across mobile (`< 600px`), tablet (`600..1023px`), and desktop (`>= 1024px`) viewports
+
+### Bug Fixes
+
+- *(sso)* Capture `Uri.base` synchronously before `usePathUrlStrategy()` in `lib/main.dart` and replace `MaterialApp.home` with `onGenerateRoute` and `onUnknownRoute` in `lib/app.dart` so `/sync?auth_exchange_token=...` tokens are preserved on frame 1
+
 ## [1.2.0] - 2026-12-27
 
 ### Features
