@@ -6,6 +6,7 @@ import '../../../../core/settings.dart';
 import '../../../../core/utils/version_formatter.dart';
 import '../../../../domain/controllers/auth_session_controller.dart';
 import '../../../../domain/controllers/support_tickets_controller.dart';
+import '../../../../domain/models/support_enums.dart';
 import '../../../../domain/models/support_metrics_summary.dart';
 import '../../../../domain/models/support_ticket.dart';
 import '../../components/support_feedback_banner.dart';
@@ -45,6 +46,7 @@ class SupportOverviewView extends StatelessWidget {
         handler.localErrorMessage ?? ticketsController.errorMessage;
     final String? statusMessage =
         handler.localStatusMessage ?? ticketsController.statusMessage;
+    final double viewportWidth = MediaQuery.sizeOf(context).width;
 
     return SingleChildScrollView(
       child: Column(
@@ -56,64 +58,47 @@ class SupportOverviewView extends StatelessWidget {
                 maxWidth: AsodyaSpacing.contentMaxWidth,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(AsodyaSpacing.lg),
+                padding: EdgeInsets.all(
+                  AsodyaSpacing.isMobile(viewportWidth)
+                      ? AsodyaSpacing.md
+                      : AsodyaSpacing.lg,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    // Header row.
-                    Wrap(
-                      spacing: AsodyaSpacing.md,
-                      runSpacing: AsodyaSpacing.md,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              'Support Overview',
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                            const SizedBox(height: AsodyaSpacing.xs),
-                            Text(
-                              'Track your personal ticket metrics, response times, and active threads.',
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: ext.colors.inkMuted),
-                            ),
-                          ],
+                    AsodyaWorkspaceHeader(
+                      title: 'Support Overview',
+                      subtitle:
+                          'Track your personal ticket metrics, response times, and active threads.',
+                      countLabel: '${tickets.length} total',
+                      countTone: AsodyaBadgeTone.info,
+                      bottomSpacing: 0,
+                      actions: <Widget>[
+                        AsodyaButton(
+                          key: const ValueKey<String>(
+                            'overview_new_ticket_button',
+                          ),
+                          label: 'New Ticket',
+                          variant: AsodyaButtonVariant.primary,
+                          size: AsodyaButtonSize.small,
+                          leading: const AsodyaIcon(
+                            AsodyaIcons.add,
+                            size: 15,
+                          ),
+                          onPressed: handler.openNewTicket,
                         ),
-                        Wrap(
-                          spacing: AsodyaSpacing.sm,
-                          runSpacing: AsodyaSpacing.sm,
-                          children: <Widget>[
-                            AsodyaButton(
-                              key: const ValueKey<String>(
-                                'overview_new_ticket_button',
-                              ),
-                              label: 'New Ticket',
-                              variant: AsodyaButtonVariant.primary,
-                              size: AsodyaButtonSize.small,
-                              leading: const AsodyaIcon(
-                                AsodyaIcons.add,
-                                size: 15,
-                              ),
-                              onPressed: handler.openNewTicket,
-                            ),
-                            AsodyaButton(
-                              key: const ValueKey<String>(
-                                'overview_open_reports_button',
-                              ),
-                              label: 'Open in Reports',
-                              variant: AsodyaButtonVariant.secondary,
-                              size: AsodyaButtonSize.small,
-                              leading: const AsodyaIcon(
-                                AsodyaIcons.externalLink,
-                                size: 15,
-                              ),
-                              onPressed: () => onOpenExternal(reportsPortalUri),
-                            ),
-                          ],
+                        AsodyaButton(
+                          key: const ValueKey<String>(
+                            'overview_open_reports_button',
+                          ),
+                          label: 'Open in Reports',
+                          variant: AsodyaButtonVariant.secondary,
+                          size: AsodyaButtonSize.small,
+                          leading: const AsodyaIcon(
+                            AsodyaIcons.externalLink,
+                            size: 15,
+                          ),
+                          onPressed: () => onOpenExternal(reportsPortalUri),
                         ),
                       ],
                     ),
@@ -143,60 +128,67 @@ class SupportOverviewView extends StatelessWidget {
                     ],
                     const SizedBox(height: AsodyaSpacing.lg),
 
-                    // Personal KPI Summary Cards (fixed intrinsic proportions, AS3.RULE.01).
+                    // Personal KPI Summary Cards via AsodyaMetricStrip (`AS3.DASHBOARD.v2`).
                     LayoutBuilder(
                       builder: (
                         BuildContext context,
                         BoxConstraints constraints,
                       ) {
-                        final double maxWidth = constraints.maxWidth;
-                        final double cardWidth = maxWidth >= 920
-                            ? 220.0
-                            : (maxWidth >= 520
-                                ? (maxWidth - AsodyaSpacing.md) / 2
-                                : maxWidth);
-                        return Wrap(
-                          spacing: AsodyaSpacing.md,
-                          runSpacing: AsodyaSpacing.md,
-                          children: <Widget>[
-                            _SupportKpiCard(
+                        final bool showIcon = constraints.maxWidth >= 920;
+                        return AsodyaMetricStrip(
+                          compactBreakpoint: 920.0,
+                          tiles: <AsodyaMetricTile>[
+                            AsodyaMetricTile(
                               key: const ValueKey<String>('kpi_card_open'),
-                              width: cardWidth,
                               label: 'Open',
                               value: '${summary?.openTickets ?? 0}',
-                              helper: 'Active requests',
-                              icon: AsodyaIcons.inbox,
+                              hint: 'Active requests',
+                              icon: showIcon ? AsodyaIcons.inbox : null,
+                              accentEdge: AsodyaAccentEdge.top,
                               accentColor: ext.colors.brandCyan,
+                              maxWidth: null,
+                              onTap: () => handler.openTicketsFiltered(
+                                SupportTicketStatus.open,
+                              ),
                             ),
-                            _SupportKpiCard(
+                            AsodyaMetricTile(
                               key: const ValueKey<String>('kpi_card_pending'),
-                              width: cardWidth,
-                              label: 'Pending',
+                              label: 'Waiting',
                               value: '${summary?.pendingTickets ?? 0}',
-                              helper: 'Awaiting follow-up',
-                              icon: AsodyaIcons.clock,
+                              hint: 'Pending follow-up',
+                              icon: showIcon ? AsodyaIcons.clock : null,
+                              accentEdge: AsodyaAccentEdge.top,
                               accentColor: ext.colors.semantic.warning.accent,
+                              maxWidth: null,
+                              onTap: () => handler.openTicketsFiltered(
+                                SupportTicketStatus.pending,
+                              ),
                             ),
-                            _SupportKpiCard(
+                            AsodyaMetricTile(
                               key: const ValueKey<String>('kpi_card_resolved'),
-                              width: cardWidth,
                               label: 'Resolved',
                               value: '${summary?.resolvedTickets ?? 0}',
-                              helper: 'Completed issues',
-                              icon: AsodyaIcons.checkCircle,
+                              hint: 'Completed issues',
+                              icon: showIcon ? AsodyaIcons.checkCircle : null,
+                              accentEdge: AsodyaAccentEdge.top,
                               accentColor: ext.colors.brandGreen,
+                              maxWidth: null,
+                              onTap: () => handler.openTicketsFiltered(
+                                SupportTicketStatus.resolved,
+                              ),
                             ),
-                            _SupportKpiCard(
+                            AsodyaMetricTile(
                               key: const ValueKey<String>(
                                 'kpi_card_avg_response',
                               ),
-                              width: cardWidth,
                               label: 'Avg Response',
                               value:
                                   summary?.formattedAverageResponse ?? 'N/A',
-                              helper: 'First staff reply',
-                              icon: AsodyaIcons.speed,
+                              hint: 'First staff reply',
+                              icon: showIcon ? AsodyaIcons.speed : null,
+                              accentEdge: AsodyaAccentEdge.top,
                               accentColor: ext.colors.brandPurple,
+                              maxWidth: null,
                             ),
                           ],
                         );
@@ -297,73 +289,6 @@ class SupportOverviewView extends StatelessWidget {
             onOpenUri: onOpenExternal,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SupportKpiCard extends StatelessWidget {
-  const _SupportKpiCard({
-    super.key,
-    required this.width,
-    required this.label,
-    required this.value,
-    required this.helper,
-    required this.icon,
-    required this.accentColor,
-  });
-
-  final double width;
-  final String label;
-  final String value;
-  final String helper;
-  final AsodyaIconData icon;
-  final Color accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
-    return SizedBox(
-      width: width,
-      child: AsodyaCard(
-        maxWidth: null,
-        accentEdge: AsodyaAccentEdge.top,
-        accentColor: accentColor,
-        padding: AsodyaSpacing.cardPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: ext.colors.inkMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                AsodyaIcon(icon, size: 16, color: accentColor),
-              ],
-            ),
-            const SizedBox(height: AsodyaSpacing.sm),
-            Text(
-              value,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                color: ext.colors.inkPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AsodyaSpacing.xs),
-            Text(
-              helper,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: ext.colors.inkMuted,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
