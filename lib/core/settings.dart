@@ -84,17 +84,17 @@ class SupportsConfig {
 
   static const String _envAppVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.1.0',
+    defaultValue: '1.2.0',
   );
 
   static const String _envBuildNumber = String.fromEnvironment(
     'APP_BUILD_NUMBER',
-    defaultValue: '2',
+    defaultValue: '3',
   );
 
   static const String _envDeployedAt = String.fromEnvironment(
     'DEPLOYED_AT',
-    defaultValue: '2026-12-27T04:00:00+07:00',
+    defaultValue: '2026-12-27T19:22:00+07:00',
   );
 
   static const String _envReportsProjectSlug = String.fromEnvironment(

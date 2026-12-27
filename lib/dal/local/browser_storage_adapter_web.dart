@@ -71,6 +71,34 @@ class _WebBrowserStorageAdapter implements BrowserStorageAdapter {
   }
 
   @override
+  String? readLocalValue(String key) {
+    try {
+      return web.window.localStorage.getItem(key);
+    } catch (error) {
+      logDebug('browser_storage', 'readLocalValue($key) failed: $error');
+      return null;
+    }
+  }
+
+  @override
+  void writeLocalValue(String key, String value) {
+    try {
+      web.window.localStorage.setItem(key, value);
+    } catch (error) {
+      logDebug('browser_storage', 'writeLocalValue($key) failed: $error');
+    }
+  }
+
+  @override
+  void removeLocalValue(String key) {
+    try {
+      web.window.localStorage.removeItem(key);
+    } catch (error) {
+      logDebug('browser_storage', 'removeLocalValue($key) failed: $error');
+    }
+  }
+
+  @override
   Uri currentUri() {
     try {
       return Uri.parse(web.window.location.href);

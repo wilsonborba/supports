@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:supports/app.dart';
 import 'package:supports/dal/local/browser_file_adapter.dart';
 import 'package:supports/dal/local/browser_storage_adapter.dart';
+import 'package:supports/presentation/frontend/widgets/auth_bootstrap_screen.dart';
 
 class _FailingAvatarImageProvider
     extends ImageProvider<_FailingAvatarImageProvider> {
@@ -82,7 +83,7 @@ http.Response _profileResponse({
 void main() {
   group('SupportsApp Auth-First gate and AsodyaWorkspaceShell', () {
     testWidgets(
-      'redirects unauthenticated visit directly to auth.asodya.com, preserves ?app= prefill, and renders zero marketing landing page',
+      'waits calmly on AsodyaPortalAuthGate without auto-redirecting, translates EN/PT/TH, toggles theme, and redirects on explicit Sign In tap',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1280, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -112,32 +113,71 @@ void main() {
           httpClient: mockHttp,
           browserStorage: storage,
           browserFileAdapter: InMemoryBrowserFileAdapter(),
-          autoRedirectWhenUnauthenticated: true,
         );
 
-        await tester.pumpWidget(SupportsApp(dependencies: deps));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+        expect(deps.authController.autoRedirectWhenUnauthenticated, isFalse);
 
-        expect(storage.lastRedirectTarget, isNotNull);
-        expect(storage.lastRedirectTarget!.origin, 'https://auth.asodya.com');
-        expect(storage.lastRedirectTarget!.path, '/login');
+        await tester.pumpWidget(SupportsApp(dependencies: deps));
+        await tester.pumpAndSettle();
+
+        expect(storage.lastRedirectTarget, isNull);
         expect(find.byType(AsodyaWorkspaceShell), findsNothing);
-        expect(find.byType(AsodyaEmptyState), findsOneWidget);
+        expect(find.byType(AsodyaPortalAuthGate), findsOneWidget);
+        expect(find.byKey(AuthBootstrapScreen.gateSceneKey), findsOneWidget);
+        expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+        expect(find.byType(AsodyaThemeToggle), findsOneWidget);
         expect(find.byType(AsodyaFooter), findsOneWidget);
-        expect(find.text('Supports'), findsOneWidget);
+        expect(find.text('Support'), findsWidgets);
+        expect(find.text('Support, built into Asodya'), findsOneWidget);
         expect(find.text('Prefilled app: Tasks'), findsOneWidget);
-        expect(find.text('Continue to Sign In'), findsOneWidget);
+        expect(find.text('Sign In'), findsOneWidget);
         expect(
           find.text('v0.1.0 \u00B7 2026-12-27 04:00:00 ICT'),
           findsOneWidget,
         );
 
+        // Switching language via AsodyaLanguageSelector translates auth gate copy and persists choice.
+        await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('pt')));
+        await tester.pumpAndSettle();
+        expect(find.text('Suporte integrado ao Asodya'), findsOneWidget);
+        expect(find.text('Entrar'), findsOneWidget);
+        expect(storage.readLocalValue('supports.language_code'), 'pt');
+
+        await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('th')));
+        await tester.pumpAndSettle();
+        expect(find.text('เข้าสู่ระบบ'), findsOneWidget);
+        expect(storage.readLocalValue('supports.language_code'), 'th');
+
+        // Toggling theme updates MaterialApp.themeMode and persists choice.
+        await tester.tap(find.byType(AsodyaThemeToggle));
+        await tester.pumpAndSettle();
+        final MaterialApp toggledApp = tester.widget<MaterialApp>(
+          find.byType(MaterialApp),
+        );
+        expect(
+          toggledApp.themeMode == ThemeMode.dark ||
+              toggledApp.themeMode == ThemeMode.light,
+          isTrue,
+        );
+        expect(storage.readLocalValue('supports.theme_mode'), isNotNull);
+
+        // Only tapping Sign In initiates redirect to auth.asodya.com with encrypted app_context.
+        await tester.tap(find.byKey(AsodyaPortalAuthGate.signInButtonKey));
+        await tester.pump();
+        expect(storage.lastRedirectTarget, isNotNull);
+        expect(storage.lastRedirectTarget!.origin, 'https://auth.asodya.com');
+        expect(storage.lastRedirectTarget!.path, '/login');
+        expect(storage.lastRedirectTarget!.queryParameters['app_context'], isNotEmpty);
+
         deps.dispose();
       },
     );
 
-    testWidgets('shows clean error gate and recovers when Retry Session Check is tapped', (
+    testWidgets('shows clean error gate and recovers when Retry is tapped', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(1280, 900);
@@ -189,14 +229,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Session Error'), findsOneWidget);
+      expect(find.byType(AsodyaPortalAuthGate), findsOneWidget);
+      expect(find.byKey(AsodyaPortalAuthGate.errorBannerKey), findsOneWidget);
       expect(
         find.text('Auth gateway temporarily unavailable.'),
         findsOneWidget,
       );
 
       await tester.tap(
-        find.byKey(const ValueKey<String>('auth_gate_retry_button')),
+        find.byKey(AsodyaPortalAuthGate.secondaryButtonKey),
       );
       await tester.pumpAndSettle();
 
@@ -389,6 +430,68 @@ void main() {
         await tester.tap(find.byKey(AsodyaWorkspaceShell.adminShortcutKey));
         await tester.pump();
         expect(openedUrls, <Uri>[Uri.parse('https://admin.asodya.com')]);
+
+        deps.dispose();
+      },
+    );
+
+    testWidgets(
+      'restores persisted theme and language across reload and translates authenticated dashboard via AsodyaLanguageSelector',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final MockClient mockHttp = MockClient((http.Request request) async {
+          if (request.url.path.endsWith('version.json')) {
+            return _versionResponse();
+          }
+          if (request.url.path == '/user/profile/v1/') {
+            return _profileResponse(themeMode: 'dark');
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{'message': 'OK', 'data': <dynamic>[]}),
+            200,
+          );
+        });
+
+        final InMemoryBrowserStorageAdapter storage =
+            InMemoryBrowserStorageAdapter(
+              initialLocalStorage: <String, String>{
+                'supports.theme_mode': 'light',
+                'supports.language_code': 'pt',
+              },
+            );
+
+        final SupportsDependencies deps = SupportsDependencies.create(
+          httpClient: mockHttp,
+          browserStorage: storage,
+          browserFileAdapter: InMemoryBrowserFileAdapter(),
+        );
+
+        await tester.pumpWidget(
+          SupportsApp(
+            dependencies: deps,
+            avatarImageProviderBuilder: (Uri uri) =>
+                _FailingAvatarImageProvider(uri),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final MaterialApp appWidget = tester.widget<MaterialApp>(
+          find.byType(MaterialApp),
+        );
+        expect(appWidget.themeMode, ThemeMode.light);
+        expect(find.text('Visao Geral do Suporte'), findsOneWidget);
+        expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+        expect(find.byType(AsodyaThemeToggle), findsOneWidget);
+
+        await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('th')));
+        await tester.pumpAndSettle();
+        expect(find.text('ภาพรวมการช่วยเหลือ'), findsOneWidget);
+        expect(storage.readLocalValue('supports.language_code'), 'th');
 
         deps.dispose();
       },
