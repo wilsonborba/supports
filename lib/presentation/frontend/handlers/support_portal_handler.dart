@@ -157,6 +157,14 @@ class SupportPortalHandler extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Opens the Tickets workspace with an explicit optional [status] filter.
+  void openTicketsFiltered(SupportTicketStatus? status) {
+    _destination = SupportPortalDestination.tickets;
+    _statusFilter = status;
+    _showingMobileThread = false;
+    notifyListeners();
+  }
+
   void setStatusFilter(SupportTicketStatus? status) {
     if (_statusFilter == status) {
       return;
