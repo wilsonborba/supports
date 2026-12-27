@@ -26,7 +26,7 @@ class AuthSessionController extends SupportsObservable {
     required AuthSessionService authService,
     required VersionMetadataLoader loadVersion,
     SupportsConfig config = defaultSupportsConfig,
-    this.autoRedirectWhenUnauthenticated = true,
+    this.autoRedirectWhenUnauthenticated = false,
   }) : _authService = authService,
        _loadVersion = loadVersion,
        _config = config,

@@ -9,11 +9,13 @@ class SupportFeedbackBanner extends StatelessWidget {
     required this.message,
     this.isError = false,
     this.onDismiss,
+    this.dismissTooltip = 'Dismiss message',
   });
 
   final String message;
   final bool isError;
   final VoidCallback? onDismiss;
+  final String dismissTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +56,7 @@ class SupportFeedbackBanner extends StatelessWidget {
             const SizedBox(width: AsodyaSpacing.xs),
             IconButton(
               onPressed: onDismiss,
-              tooltip: 'Dismiss message',
+              tooltip: dismissTooltip,
               visualDensity: VisualDensity.compact,
               icon: AsodyaIcon(
                 AsodyaIcons.close,
