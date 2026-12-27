@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supports/core/i18n/supports_strings.dart';
 import 'package:supports/core/logs.dart';
 import 'package:supports/core/settings.dart';
 
@@ -78,6 +79,55 @@ void main() {
       expect((manifest['name'] as String).startsWith('Asodya '), isFalse);
       expect(manifest['theme_color'], '#8C52FF');
       expect(manifest['background_color'], '#0B0C10');
+    });
+
+    test('SupportsStrings exposes complete EN/PT/TH translations and locale normalization', () {
+      expect(SupportsLanguage.fromCode(null), SupportsLanguage.en);
+      expect(SupportsLanguage.fromCode('pt-BR'), SupportsLanguage.pt);
+      expect(SupportsLanguage.fromCode('th_TH'), SupportsLanguage.th);
+
+      final SupportsStrings en = SupportsStrings.of(SupportsLanguage.en);
+      final SupportsStrings pt = SupportsStrings.of(SupportsLanguage.pt);
+      final SupportsStrings th = SupportsStrings.of(SupportsLanguage.th);
+
+      expect(en.authGateSignIn, 'Sign In');
+      expect(pt.authGateSignIn, 'Entrar');
+      expect(th.authGateSignIn, 'เข้าสู่ระบบ');
+
+      expect(en.overviewTitle, isNot(pt.overviewTitle));
+      expect(pt.overviewTitle, isNot(th.overviewTitle));
+      expect(en.createTicketTitle, isNot(pt.createTicketTitle));
+      expect(pt.createTicketTitle, isNot(th.createTicketTitle));
+      expect(en.prefilledAppNotice('Tasks'), contains('Tasks'));
+      expect(pt.prefilledAppNotice('Tasks'), contains('Tasks'));
+      expect(th.prefilledAppNotice('Tasks'), contains('Tasks'));
+    });
+
+    test('uses zero opaque JPG assets and keeps all scene assets as transparent WebP under lib/', () {
+      expect(Directory('assets').existsSync(), isFalse);
+      final Directory scenesDir = Directory(
+        'lib/presentation/frontend/assets/scenes',
+      );
+      expect(scenesDir.existsSync(), isTrue);
+      final List<String> fileNames = scenesDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((File f) => f.path.toLowerCase())
+          .toList();
+      expect(
+        fileNames.any(
+          (String p) => p.endsWith('.jpg') || p.endsWith('.jpeg'),
+        ),
+        isFalse,
+      );
+      expect(
+        fileNames.any((String p) => p.endsWith('c1_08_support_robot_light.webp')),
+        isTrue,
+      );
+      expect(
+        fileNames.any((String p) => p.endsWith('c1_08_support_robot_dark.webp')),
+        isTrue,
+      );
     });
   });
 }

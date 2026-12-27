@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/i18n/supports_strings.dart';
 import '../../../../core/settings.dart';
 import '../../../../domain/controllers/auth_session_controller.dart';
 import '../../../../domain/controllers/support_tickets_controller.dart';
@@ -29,6 +30,7 @@ class SupportTicketThreadPanel extends StatefulWidget {
     required this.authController,
     required this.ticketsController,
     required this.handler,
+    this.strings,
     this.showBackButton = false,
     this.onBack,
   });
@@ -37,6 +39,7 @@ class SupportTicketThreadPanel extends StatefulWidget {
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final SupportPortalHandler handler;
+  final SupportsStrings? strings;
   final bool showBackButton;
   final VoidCallback? onBack;
 
@@ -85,18 +88,21 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
     });
   }
 
+  SupportsStrings get _strings =>
+      widget.strings ?? SupportsStrings.of(SupportsLanguage.en);
+
   Future<void> _handleSendReply() async {
     final String body = _replyController.text.trim();
     if (body.isEmpty) {
       setState(() {
-        _composerError = 'Enter a reply message before sending.';
+        _composerError = _strings.replyRequiredError;
       });
       return;
     }
     if (body.length > SupportsConfig.maxMessageBodyLength) {
       setState(() {
         _composerError =
-            'Reply exceeds the maximum length of ${SupportsConfig.maxMessageBodyLength} characters.';
+            _strings.replyMaxLengthError(SupportsConfig.maxMessageBodyLength);
       });
       return;
     }
@@ -148,6 +154,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
   @override
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
+    final SupportsStrings s = _strings;
     final SupportTicket ticket = widget.ticket;
     final AsodyaAppId? appId = SupportAppCatalog.resolveAppId(ticket.sourceApp);
     final String appName = SupportAppCatalog.displayNameForSlug(
@@ -161,11 +168,9 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // Ticket Header Card.
+        // Ticket Header Surface (AS3.LAWS.v1: calm neutral L1 surface, zero colored stripes).
         AsodyaCard(
           maxWidth: null,
-          accentEdge: AsodyaAccentEdge.top,
-          accentColor: accentColorForTicketStatus(ticket.status, ext.colors),
           padding: AsodyaSpacing.cardPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,7 +178,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
               if (widget.showBackButton && widget.onBack != null) ...<Widget>[
                 AsodyaButton(
                   key: const ValueKey<String>('thread_back_button'),
-                  label: 'Back to Tickets',
+                  label: s.backToTickets,
                   variant: AsodyaButtonVariant.ghost,
                   size: AsodyaButtonSize.small,
                   leading: const AsodyaIcon(AsodyaIcons.arrowLeft, size: 14),
@@ -212,7 +217,9 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                             ),
                             if (ticket.createdAt != null)
                               Text(
-                                'Opened ${formatTicketTimestampIct(ticket.createdAt)}',
+                                s.openedAt(
+                                  formatTicketTimestampIct(ticket.createdAt),
+                                ),
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: ext.colors.inkMuted),
                               ),
@@ -230,7 +237,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                           key: const ValueKey<String>(
                             'thread_close_ticket_button',
                           ),
-                          label: 'Close Ticket',
+                          label: s.closeTicket,
                           variant: AsodyaButtonVariant.secondary,
                           size: AsodyaButtonSize.small,
                           leading: const AsodyaIcon(
@@ -248,7 +255,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                           key: const ValueKey<String>(
                             'thread_reopen_ticket_button',
                           ),
-                          label: 'Reopen Ticket',
+                          label: s.reopenTicket,
                           variant: AsodyaButtonVariant.secondary,
                           size: AsodyaButtonSize.small,
                           leading: const AsodyaIcon(
@@ -273,12 +280,12 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                 children: <Widget>[
                   AsodyaBadge(
                     key: const ValueKey<String>('thread_status_badge'),
-                    label: ticket.status.label,
+                    label: s.statusLabel(ticket.status.apiValue),
                     tone: toneForTicketStatus(ticket.status),
                     showDot: true,
                   ),
                   AsodyaBadge(
-                    label: ticket.category.label,
+                    label: s.categoryName(ticket.category.apiValue),
                     tone: toneForCategory(ticket.category),
                     leading: AsodyaIcon(
                       iconForCategory(ticket.category),
@@ -286,7 +293,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                     ),
                   ),
                   AsodyaBadge(
-                    label: ticket.priority.label,
+                    label: s.priorityName(ticket.priority.apiValue),
                     tone: toneForPriority(ticket.priority),
                   ),
                   AsodyaBadge(
@@ -305,33 +312,28 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
 
         // Message timeline.
         if (widget.ticketsController.isLoadingDetail && ticket.messages.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AsodyaSpacing.xl),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AsodyaSpacing.xl),
             child: AsodyaEmptyState(
               state: AsodyaVisualState.loading,
               size: AsodyaStateSize.compact,
-              title: 'Loading conversation',
-              body: 'Fetching messages and attachment metadata.',
+              title: s.loadingConversationTitle,
+              body: s.loadingConversationBody,
             ),
           )
         else if (!ticket.messagesAvailable)
-          AsodyaCard(
-            maxWidth: null,
-            accentEdge: AsodyaAccentEdge.left,
-            accentColor: ext.colors.semantic.warning.accent,
-            child: Text(
-              'Message history is temporarily unavailable. Try refreshing shortly.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+          SupportFeedbackBanner(
+            message: s.historyUnavailable,
+            isError: true,
           )
         else if (ticket.messages.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AsodyaSpacing.lg),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AsodyaSpacing.lg),
             child: AsodyaEmptyState(
               state: AsodyaVisualState.documents,
               size: AsodyaStateSize.compact,
-              title: 'No messages recorded',
-              body: 'Send a reply below to start the conversation.',
+              title: s.noMessagesTitle,
+              body: s.noMessagesBody,
             ),
           )
         else
@@ -342,6 +344,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                 _SupportMessageBubble(
                   key: ValueKey<String>('thread_message_${ticket.messages[i].id}'),
                   message: ticket.messages[i],
+                  strings: s,
                   isLoadingAttachment:
                       ticket.messages[i].hasAttachment &&
                       widget.handler.isAttachmentLoading(
@@ -374,13 +377,13 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                'Reply',
+                s.replyTitle,
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               if (isClosed) ...<Widget>[
                 const SizedBox(height: AsodyaSpacing.xs),
                 Text(
-                  'This ticket is closed. Reopen the ticket if you need further assistance.',
+                  s.closedTicketNotice,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: ext.colors.inkMuted,
                   ),
@@ -391,6 +394,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                 SupportFeedbackBanner(
                   message: _composerError!,
                   isError: true,
+                  dismissTooltip: s.dismissMessage,
                   onDismiss: () => setState(() => _composerError = null),
                 ),
               ],
@@ -402,8 +406,8 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                 minLines: 3,
                 maxLines: 6,
                 maxLength: SupportsConfig.maxMessageBodyLength,
-                decoration: const InputDecoration(
-                  hintText: 'Write a reply to support...',
+                decoration: InputDecoration(
+                  hintText: s.replyHint,
                 ),
               ),
               if (_pendingAttachment != null) ...<Widget>[
@@ -423,7 +427,7 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                 children: <Widget>[
                   AsodyaButton(
                     key: const ValueKey<String>('ticket_reply_attach_button'),
-                    label: 'Attach File',
+                    label: s.attachFile,
                     variant: AsodyaButtonVariant.secondary,
                     size: AsodyaButtonSize.small,
                     leading: const AsodyaIcon(AsodyaIcons.attach, size: 14),
@@ -432,8 +436,8 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                   AsodyaButton(
                     key: const ValueKey<String>('ticket_reply_send_button'),
                     label: widget.ticketsController.isUploadingAttachment
-                        ? 'Uploading...'
-                        : 'Send Reply',
+                        ? s.uploading
+                        : s.sendReply,
                     variant: AsodyaButtonVariant.primary,
                     size: AsodyaButtonSize.small,
                     loading: isSubmitting,
@@ -454,12 +458,14 @@ class _SupportMessageBubble extends StatelessWidget {
   const _SupportMessageBubble({
     super.key,
     required this.message,
+    required this.strings,
     required this.isLoadingAttachment,
     this.onPreviewAttachment,
     this.onDownloadAttachment,
   });
 
   final SupportMessage message;
+  final SupportsStrings strings;
   final bool isLoadingAttachment;
   final VoidCallback? onPreviewAttachment;
   final VoidCallback? onDownloadAttachment;
@@ -468,13 +474,9 @@ class _SupportMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
     final bool isStaff = message.sender.isStaff;
-    final Color stripeColor =
-        isStaff ? ext.colors.brandCyan : ext.colors.brandPurple;
 
     return AsodyaCard(
       maxWidth: 740,
-      accentEdge: AsodyaAccentEdge.left,
-      accentColor: stripeColor,
       backgroundColor: isStaff ? ext.colors.surfaceL2 : ext.colors.surfaceL1,
       padding: AsodyaSpacing.cardPaddingCompact,
       child: Column(
@@ -486,7 +488,7 @@ class _SupportMessageBubble extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               AsodyaBadge(
-                label: message.sender.label,
+                label: strings.senderName(message.sender.apiValue),
                 tone: isStaff ? AsodyaBadgeTone.info : AsodyaBadgeTone.neutral,
                 leading: AsodyaIcon(
                   isStaff ? AsodyaIcons.support : AsodyaIcons.user,
@@ -511,7 +513,9 @@ class _SupportMessageBubble extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    message.read ? 'Read' : (isStaff ? 'Unread' : 'Sent'),
+                    message.read
+                        ? strings.readLabel
+                        : (isStaff ? strings.unreadLabel : strings.sentLabel),
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: message.read
                           ? ext.colors.semantic.success.restInk

@@ -2,6 +2,7 @@ import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:reports_view/reports_view.dart';
 
+import '../../../../core/i18n/supports_strings.dart';
 import '../../../../core/settings.dart';
 import '../../../../core/utils/version_formatter.dart';
 import '../../../../domain/controllers/auth_session_controller.dart';
@@ -24,16 +25,20 @@ class SupportOverviewView extends StatelessWidget {
     required this.ticketsController,
     required this.handler,
     required this.onOpenExternal,
+    this.strings,
   });
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final SupportPortalHandler handler;
   final Future<void> Function(Uri uri) onOpenExternal;
+  final SupportsStrings? strings;
 
   @override
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
+    final SupportsStrings s =
+        strings ?? SupportsStrings.of(SupportsLanguage.en);
     final SupportsConfig config = authController.config;
     final SupportMetricsSummary? summary = ticketsController.metrics;
     final List<SupportTicket> tickets = ticketsController.tickets;
@@ -67,10 +72,9 @@ class SupportOverviewView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     AsodyaWorkspaceHeader(
-                      title: 'Support Overview',
-                      subtitle:
-                          'Track your personal ticket metrics, response times, and active threads.',
-                      countLabel: '${tickets.length} total',
+                      title: s.overviewTitle,
+                      subtitle: s.overviewSubtitle,
+                      countLabel: s.totalCountLabel(tickets.length),
                       countTone: AsodyaBadgeTone.info,
                       bottomSpacing: 0,
                       actions: <Widget>[
@@ -78,7 +82,7 @@ class SupportOverviewView extends StatelessWidget {
                           key: const ValueKey<String>(
                             'overview_new_ticket_button',
                           ),
-                          label: 'New Ticket',
+                          label: s.navNewTicket,
                           variant: AsodyaButtonVariant.primary,
                           size: AsodyaButtonSize.small,
                           leading: const AsodyaIcon(
@@ -91,7 +95,7 @@ class SupportOverviewView extends StatelessWidget {
                           key: const ValueKey<String>(
                             'overview_open_reports_button',
                           ),
-                          label: 'Open in Reports',
+                          label: s.openInReports,
                           variant: AsodyaButtonVariant.secondary,
                           size: AsodyaButtonSize.small,
                           leading: const AsodyaIcon(
@@ -111,6 +115,7 @@ class SupportOverviewView extends StatelessWidget {
                       SupportFeedbackBanner(
                         message: errorMessage,
                         isError: true,
+                        dismissTooltip: s.dismissMessage,
                         onDismiss: () {
                           handler.clearLocalFeedback();
                           ticketsController.clearMessages();
@@ -120,6 +125,7 @@ class SupportOverviewView extends StatelessWidget {
                       const SizedBox(height: AsodyaSpacing.md),
                       SupportFeedbackBanner(
                         message: statusMessage,
+                        dismissTooltip: s.dismissMessage,
                         onDismiss: () {
                           handler.clearLocalFeedback();
                           ticketsController.clearMessages();
@@ -128,7 +134,7 @@ class SupportOverviewView extends StatelessWidget {
                     ],
                     const SizedBox(height: AsodyaSpacing.lg),
 
-                    // Personal KPI Summary Cards via AsodyaMetricStrip (`AS3.DASHBOARD.v2`).
+                    // Personal KPI Summary Cards via AsodyaMetricStrip (`AS3.LAWS.v1` stripeless).
                     LayoutBuilder(
                       builder: (
                         BuildContext context,
@@ -140,12 +146,10 @@ class SupportOverviewView extends StatelessWidget {
                           tiles: <AsodyaMetricTile>[
                             AsodyaMetricTile(
                               key: const ValueKey<String>('kpi_card_open'),
-                              label: 'Open',
+                              label: s.kpiOpen,
                               value: '${summary?.openTickets ?? 0}',
-                              hint: 'Active requests',
+                              hint: s.kpiOpenHint,
                               icon: showIcon ? AsodyaIcons.inbox : null,
-                              accentEdge: AsodyaAccentEdge.top,
-                              accentColor: ext.colors.brandCyan,
                               maxWidth: null,
                               onTap: () => handler.openTicketsFiltered(
                                 SupportTicketStatus.open,
@@ -153,12 +157,10 @@ class SupportOverviewView extends StatelessWidget {
                             ),
                             AsodyaMetricTile(
                               key: const ValueKey<String>('kpi_card_pending'),
-                              label: 'Waiting',
+                              label: s.kpiWaiting,
                               value: '${summary?.pendingTickets ?? 0}',
-                              hint: 'Pending follow-up',
+                              hint: s.kpiWaitingHint,
                               icon: showIcon ? AsodyaIcons.clock : null,
-                              accentEdge: AsodyaAccentEdge.top,
-                              accentColor: ext.colors.semantic.warning.accent,
                               maxWidth: null,
                               onTap: () => handler.openTicketsFiltered(
                                 SupportTicketStatus.pending,
@@ -166,12 +168,10 @@ class SupportOverviewView extends StatelessWidget {
                             ),
                             AsodyaMetricTile(
                               key: const ValueKey<String>('kpi_card_resolved'),
-                              label: 'Resolved',
+                              label: s.kpiResolved,
                               value: '${summary?.resolvedTickets ?? 0}',
-                              hint: 'Completed issues',
+                              hint: s.kpiResolvedHint,
                               icon: showIcon ? AsodyaIcons.checkCircle : null,
-                              accentEdge: AsodyaAccentEdge.top,
-                              accentColor: ext.colors.brandGreen,
                               maxWidth: null,
                               onTap: () => handler.openTicketsFiltered(
                                 SupportTicketStatus.resolved,
@@ -181,13 +181,11 @@ class SupportOverviewView extends StatelessWidget {
                               key: const ValueKey<String>(
                                 'kpi_card_avg_response',
                               ),
-                              label: 'Avg Response',
+                              label: s.kpiAvgResponse,
                               value:
                                   summary?.formattedAverageResponse ?? 'N/A',
-                              hint: 'First staff reply',
+                              hint: s.kpiAvgResponseHint,
                               icon: showIcon ? AsodyaIcons.speed : null,
-                              accentEdge: AsodyaAccentEdge.top,
-                              accentColor: ext.colors.brandPurple,
                               maxWidth: null,
                             ),
                           ],
@@ -203,11 +201,12 @@ class SupportOverviewView extends StatelessWidget {
                         reportsPortalUri: reportsPortalUri,
                         reportsDetailUri: reportsDetailUri,
                         onOpenExternal: onOpenExternal,
+                        strings: s,
                       ),
                       const SizedBox(height: AsodyaSpacing.xl),
                     ],
 
-                    // Recent tickets section.
+                    // Recent tickets section (flush `AsodyaHairlineRow` list).
                     SizedBox(
                       width: double.infinity,
                       child: Wrap(
@@ -217,11 +216,11 @@ class SupportOverviewView extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
-                            'Recent Tickets',
+                            s.recentTicketsTitle,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           AsodyaButton(
-                            label: 'View All Tickets',
+                            label: s.viewAllTickets,
                             variant: AsodyaButtonVariant.ghost,
                             size: AsodyaButtonSize.small,
                             trailing: const AsodyaIcon(
@@ -242,10 +241,9 @@ class SupportOverviewView extends StatelessWidget {
                         maxWidth: AsodyaSpacing.cardWideMaxWidth,
                         child: AsodyaEmptyState(
                           state: AsodyaVisualState.emptyTickets,
-                          title: 'No support tickets yet',
-                          body:
-                              'Create a support ticket whenever you need help with any Asodya app.',
-                          primaryActionLabel: 'Create Ticket',
+                          title: s.noTicketsTitle,
+                          body: s.noTicketsBody,
+                          primaryActionLabel: s.createTicket,
                           onPrimaryAction: handler.openNewTicket,
                         ),
                       )
@@ -254,25 +252,30 @@ class SupportOverviewView extends StatelessWidget {
                         constraints: const BoxConstraints(
                           maxWidth: AsodyaSpacing.cardWideMaxWidth,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            for (int i = 0; i < recentTickets.length; i++) ...<Widget>[
-                              SupportTicketListItem(
-                                key: ValueKey<String>(
-                                  'recent_ticket_${recentTickets[i].id}',
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: ext.colors.border),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (int i = 0; i < recentTickets.length; i++)
+                                SupportTicketListItem(
+                                  key: ValueKey<String>(
+                                    'recent_ticket_${recentTickets[i].id}',
+                                  ),
+                                  ticket: recentTickets[i],
+                                  selected:
+                                      ticketsController.selectedTicket?.id ==
+                                      recentTickets[i].id,
+                                  strings: s,
+                                  onTap: () =>
+                                      handler.openTicket(recentTickets[i].id),
                                 ),
-                                ticket: recentTickets[i],
-                                selected:
-                                    ticketsController.selectedTicket?.id ==
-                                    recentTickets[i].id,
-                                onTap: () =>
-                                    handler.openTicket(recentTickets[i].id),
-                              ),
-                              if (i < recentTickets.length - 1)
-                                const SizedBox(height: AsodyaSpacing.sm),
                             ],
-                          ],
+                          ),
                         ),
                       ),
                   ],
@@ -300,12 +303,14 @@ class _ReportsAnalyticsSection extends StatelessWidget {
     required this.reportsPortalUri,
     required this.reportsDetailUri,
     required this.onOpenExternal,
+    required this.strings,
   });
 
   final SupportMetricsSummary summary;
   final Uri reportsPortalUri;
   final Uri reportsDetailUri;
   final Future<void> Function(Uri uri) onOpenExternal;
+  final SupportsStrings strings;
 
   @override
   Widget build(BuildContext context) {
@@ -334,11 +339,11 @@ class _ReportsAnalyticsSection extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  'Personal Support Analytics',
+                  strings.analyticsTitle,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
-                  'Interactive private charts powered by Reports.',
+                  strings.analyticsSubtitle,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: ext.colors.inkMuted,
                   ),
@@ -346,7 +351,7 @@ class _ReportsAnalyticsSection extends StatelessWidget {
               ],
             ),
             AsodyaButton(
-              label: 'Explore Detailed Report',
+              label: strings.exploreDetailedReport,
               variant: AsodyaButtonVariant.ghost,
               size: AsodyaButtonSize.small,
               trailing: const AsodyaIcon(AsodyaIcons.externalLink, size: 14),
@@ -375,9 +380,8 @@ class _ReportsAnalyticsSection extends StatelessWidget {
                 state: hasStatusData
                     ? ChartFrameState.ready
                     : ChartFrameState.empty,
-                title: 'Tickets by Status',
-                subtitle:
-                    'Distribution across open, pending, resolved, and closed.',
+                title: strings.ticketsByStatus,
+                subtitle: strings.ticketsByStatusSubtitle,
                 snapshotDate: snapshotLabel,
                 showAxisTitles: false,
                 enableTableToggle: !isCompact,
@@ -400,8 +404,8 @@ class _ReportsAnalyticsSection extends StatelessWidget {
                 state: hasAppData
                     ? ChartFrameState.ready
                     : ChartFrameState.empty,
-                title: 'Tickets by Application',
-                subtitle: 'Ticket volume by originating Asodya app.',
+                title: strings.ticketsByApplication,
+                subtitle: strings.ticketsByApplicationSubtitle,
                 snapshotDate: snapshotLabel,
                 showAxisTitles: false,
                 enableTableToggle: !isCompact,
@@ -424,8 +428,8 @@ class _ReportsAnalyticsSection extends StatelessWidget {
                   child: ChartFrame(
                     key: const ValueKey<String>('reports_kpi_frame'),
                     page: kpiPage,
-                    title: 'Personal Support Summary',
-                    subtitle: 'Live private rollup for your account.',
+                    title: strings.personalSupportSummary,
+                    subtitle: strings.livePrivateRollup,
                     snapshotDate: snapshotLabel,
                     showAxisTitles: false,
                     enableTableToggle: false,

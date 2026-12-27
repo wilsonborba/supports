@@ -18,6 +18,15 @@ abstract class BrowserStorageAdapter {
   /// Removes a string value from browser `sessionStorage`.
   void removeSessionValue(String key);
 
+  /// Reads a string value from browser `localStorage`.
+  String? readLocalValue(String key);
+
+  /// Writes a string value into browser `localStorage`.
+  void writeLocalValue(String key, String value);
+
+  /// Removes a string value from browser `localStorage`.
+  void removeLocalValue(String key);
+
   /// Returns the current page URI.
   Uri currentUri();
 
@@ -37,15 +46,20 @@ class InMemoryBrowserStorageAdapter implements BrowserStorageAdapter {
   InMemoryBrowserStorageAdapter({
     Map<String, String>? initialCookies,
     Map<String, String>? initialSessionStorage,
+    Map<String, String>? initialLocalStorage,
     Uri? initialUri,
   }) : _cookies = Map<String, String>.from(initialCookies ?? const <String, String>{}),
        _session = Map<String, String>.from(
          initialSessionStorage ?? const <String, String>{},
        ),
+       _local = Map<String, String>.from(
+         initialLocalStorage ?? const <String, String>{},
+       ),
        _uri = initialUri ?? Uri.parse('https://supports.asodya.com/');
 
   final Map<String, String> _cookies;
   final Map<String, String> _session;
+  final Map<String, String> _local;
   Uri _uri;
 
   /// Last redirect target recorded via [redirectTo].
@@ -83,6 +97,19 @@ class InMemoryBrowserStorageAdapter implements BrowserStorageAdapter {
   @override
   void removeSessionValue(String key) {
     _session.remove(key);
+  }
+
+  @override
+  String? readLocalValue(String key) => _local[key];
+
+  @override
+  void writeLocalValue(String key, String value) {
+    _local[key] = value;
+  }
+
+  @override
+  void removeLocalValue(String key) {
+    _local.remove(key);
   }
 
   @override
