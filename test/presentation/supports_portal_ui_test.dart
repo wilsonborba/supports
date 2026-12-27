@@ -12,6 +12,7 @@ import 'package:supports/app.dart';
 import 'package:supports/core/settings.dart';
 import 'package:supports/dal/local/browser_file_adapter.dart';
 import 'package:supports/dal/local/browser_storage_adapter.dart';
+import 'package:supports/domain/models/support_enums.dart';
 
 class _StubAvatarProvider extends ImageProvider<_StubAvatarProvider> {
   const _StubAvatarProvider(this.uri);
@@ -689,7 +690,11 @@ void main() {
         expect(find.text('Export CSV header'), findsOneWidget);
 
         // Filter by status = Resolved.
-        await tester.tap(find.byKey(const ValueKey<String>('status_chip_resolved')));
+        await tester.tap(
+          find.byKey(
+            AsodyaFilterBar.optionKey(SupportTicketStatus.resolved),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Board export crashes'), findsNothing);
         expect(find.text('Export CSV header'), findsOneWidget);

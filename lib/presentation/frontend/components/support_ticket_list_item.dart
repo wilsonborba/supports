@@ -5,8 +5,9 @@ import '../../../domain/models/support_ticket.dart';
 import '../handlers/support_app_catalog.dart';
 import 'support_badge_helpers.dart';
 
-/// Compact support ticket list card with sharp `0px` left accent stripe
-/// (`AS3.RULE.02`) indicating active selection or lifecycle status.
+/// Annotations-pattern support ticket card built with [AsodyaWorkspaceCard]
+/// featuring hover highlight, sharp `0px` left accent stripe (`AS3.RULE.02`),
+/// status & app badges, priority/category tags, and ICT timestamp.
 class SupportTicketListItem extends StatelessWidget {
   const SupportTicketListItem({
     super.key,
@@ -24,104 +25,67 @@ class SupportTicketListItem extends StatelessWidget {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
     final AsodyaAppId? appId = SupportAppCatalog.resolveAppId(ticket.sourceApp);
     final String appName = SupportAppCatalog.displayNameForSlug(ticket.sourceApp);
-    final String title = ticket.subject ?? 'Support Ticket #${shortTicketId(ticket.id)}';
+    final String title =
+        ticket.subject ?? 'Support Ticket #${shortTicketId(ticket.id)}';
     final int unread = ticket.unreadStaffMessageCount;
     final Color stripeColor = selected
         ? ext.colors.brandPurple
         : accentColorForTicketStatus(ticket.status, ext.colors);
+    final String? timestamp =
+        (ticket.updatedAt ?? ticket.createdAt) != null
+            ? formatTicketTimestampIct(ticket.updatedAt ?? ticket.createdAt)
+            : null;
 
-    return AsodyaCard(
-      maxWidth: null,
-      accentEdge: AsodyaAccentEdge.left,
-      accentColor: stripeColor,
-      backgroundColor: selected ? ext.colors.surfaceL2 : ext.colors.surfaceL1,
-      borderColor: selected ? ext.colors.brandPurple : ext.colors.border,
-      padding: AsodyaSpacing.cardPaddingCompact,
-      onTap: onTap,
-      semanticLabel: '$title, ${ticket.status.label}, $appName',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              if (appId != null)
-                AsodyaLogo(appId, size: 16)
-              else
-                AsodyaIcon(
-                  AsodyaIcons.apps,
-                  size: 16,
-                  color: ext.colors.inkMuted,
-                ),
-              const SizedBox(width: AsodyaSpacing.xs),
-              Flexible(
-                child: AsodyaTruncatedText(
-                  appName,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: ext.colors.inkMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AsodyaSpacing.sm),
-              Text(
-                '#${shortTicketId(ticket.id)}',
-                style: AsodyaTypography.monoStyle(
-                  fontSize: 11,
-                  color: ext.colors.inkMuted,
-                ),
-              ),
-              const Spacer(),
-              if (unread > 0)
-                AsodyaBadge(
-                  label: '$unread new',
-                  tone: AsodyaBadgeTone.info,
-                  showDot: true,
-                ),
-            ],
+    return Semantics(
+      label: '$title, ${ticket.status.label}, $appName',
+      child: AsodyaWorkspaceCard(
+        maxWidth: null,
+        selected: selected,
+        title: title,
+        subtitle: timestamp != null
+            ? '$appName | #${shortTicketId(ticket.id)} | $timestamp'
+            : '$appName | #${shortTicketId(ticket.id)}',
+        accentEdge: AsodyaAccentEdge.left,
+        accentColor: stripeColor,
+        onTap: onTap,
+        statusBadge: AsodyaBadge(
+          label: ticket.status.label,
+          tone: toneForTicketStatus(ticket.status),
+          showDot: true,
+        ),
+        trailing:
+            unread > 0
+                ? AsodyaBadge(
+                    label: '$unread new',
+                    tone: AsodyaBadgeTone.info,
+                    showDot: true,
+                  )
+                : null,
+        metadata: <Widget>[
+          AsodyaBadge(
+            label: appName,
+            tone: AsodyaBadgeTone.neutral,
+            leading:
+                appId != null
+                    ? AsodyaLogo(appId, size: 12)
+                    : AsodyaIcon(
+                        AsodyaIcons.apps,
+                        size: 12,
+                        color: ext.colors.inkMuted,
+                      ),
           ),
-          const SizedBox(height: AsodyaSpacing.xs),
-          AsodyaTruncatedText(
-            title,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: ext.colors.inkPrimary,
-              fontWeight: FontWeight.w600,
+          AsodyaBadge(
+            label: ticket.category.label,
+            tone: toneForCategory(ticket.category),
+            leading: AsodyaIcon(
+              iconForCategory(ticket.category),
+              size: 12,
             ),
           ),
-          const SizedBox(height: AsodyaSpacing.sm),
-          Wrap(
-            spacing: AsodyaSpacing.xs,
-            runSpacing: AsodyaSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              AsodyaBadge(
-                label: ticket.status.label,
-                tone: toneForTicketStatus(ticket.status),
-                showDot: true,
-              ),
-              AsodyaBadge(
-                label: ticket.category.label,
-                tone: toneForCategory(ticket.category),
-                leading: AsodyaIcon(
-                  iconForCategory(ticket.category),
-                  size: 12,
-                ),
-              ),
-              AsodyaBadge(
-                label: ticket.priority.label,
-                tone: toneForPriority(ticket.priority),
-              ),
-            ],
+          AsodyaBadge(
+            label: ticket.priority.label,
+            tone: toneForPriority(ticket.priority),
           ),
-          if (ticket.updatedAt != null || ticket.createdAt != null) ...<Widget>[
-            const SizedBox(height: AsodyaSpacing.xs),
-            Text(
-              formatTicketTimestampIct(ticket.updatedAt ?? ticket.createdAt),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: ext.colors.inkMuted,
-              ),
-            ),
-          ],
         ],
       ),
     );
