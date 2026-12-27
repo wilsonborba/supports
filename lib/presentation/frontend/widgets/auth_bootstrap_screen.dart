@@ -255,17 +255,23 @@ class _AuthGateCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
+              Wrap(
+                spacing: AsodyaSpacing.sm,
+                runSpacing: AsodyaSpacing.xs,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  const AsodyaLogo(AsodyaAppId.supports, size: 32),
-                  const SizedBox(width: AsodyaSpacing.sm),
-                  Expanded(
-                    child: AsodyaTruncatedText(
-                      'Supports',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const AsodyaLogo(AsodyaAppId.supports, size: 32),
+                      const SizedBox(width: AsodyaSpacing.sm),
+                      Text(
+                        'Supports',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: AsodyaSpacing.sm),
                   AsodyaBadge(
                     label: badgeLabel,
                     tone: badgeTone,
