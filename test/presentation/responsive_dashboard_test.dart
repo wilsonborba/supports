@@ -278,12 +278,36 @@ void main() {
               find.byType(Scaffold),
             );
             expect(scaffoldState.hasEndDrawer, isTrue);
+            expect(find.byKey(AsodyaWorkspaceShell.tabletRailKey), findsNothing);
+            expect(
+              tester.getSize(find.byKey(AsodyaWorkspaceShell.topBarKey)).height,
+              AsodyaSpacing.mobileHeaderHeight,
+            );
+            if (viewport.width >= 600) {
+              await tester.tap(
+                find.byKey(AsodyaWorkspaceShell.mobileDrawerButtonKey),
+              );
+              await tester.pumpAndSettle();
+              expect(
+                tester.getSize(find.byKey(AsodyaWorkspaceShell.mobileDrawerKey)).width,
+                AsodyaSpacing.tabletDrawerWidth,
+              );
+              await tester.tap(
+                find.descendant(
+                  of: find.byKey(AsodyaWorkspaceShell.mobileDrawerKey),
+                  matching: find.text('All Tickets'),
+                ),
+              );
+            } else {
+              await tester.tap(
+                find.byKey(AsodyaWorkspaceShell.bottomNavItemKey('tickets')),
+              );
+            }
+          } else {
+            await tester.tap(
+              find.byKey(AsodyaWorkspaceShell.navItemKey('tickets')),
+            );
           }
-
-          final Key ticketsKey = viewport.width < 600
-              ? AsodyaWorkspaceShell.bottomNavItemKey('tickets')
-              : AsodyaWorkspaceShell.navItemKey('tickets');
-          await tester.tap(find.byKey(ticketsKey));
           await tester.pumpAndSettle();
           expect(
             tester.takeException(),
@@ -292,10 +316,23 @@ void main() {
                 'Tickets overflow at ${viewport.width}x${viewport.height} ($themeMode)',
           );
 
-          final Key newTicketKey = viewport.width < 600
-              ? AsodyaWorkspaceShell.bottomNavItemKey('new_ticket')
-              : AsodyaWorkspaceShell.navItemKey('new_ticket');
-          await tester.tap(find.byKey(newTicketKey));
+          if (viewport.width < 1024 && viewport.width >= 600) {
+            await tester.tap(
+              find.byKey(AsodyaWorkspaceShell.mobileDrawerButtonKey),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.descendant(
+                of: find.byKey(AsodyaWorkspaceShell.mobileDrawerKey),
+                matching: find.text('New Ticket'),
+              ),
+            );
+          } else {
+            final Key newTicketKey = viewport.width < 600
+                ? AsodyaWorkspaceShell.bottomNavItemKey('new_ticket')
+                : AsodyaWorkspaceShell.navItemKey('new_ticket');
+            await tester.tap(find.byKey(newTicketKey));
+          }
           await tester.pumpAndSettle();
           expect(
             tester.takeException(),
@@ -366,6 +403,7 @@ void main() {
   for (final Size viewport in const <Size>[
     Size(320, 640),
     Size(390, 844),
+    Size(768, 1024),
     Size(1440, 900),
   ]) {
     testWidgets(
@@ -406,14 +444,40 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(AsodyaPortalAuthGate), findsOneWidget);
         expect(storage.lastRedirectTarget, isNull);
-        if (viewport.width >= 840) {
+        if (viewport.width >= 1024) {
+          expect(
+            tester.getSize(find.byKey(AsodyaPortalAuthGate.topBarKey)).height,
+            AsodyaSpacing.publicDesktopTopBarHeight,
+          );
           expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
           expect(find.byType(AsodyaThemeToggle), findsOneWidget);
+          expect(
+            find.byKey(AsodyaPortalAuthGate.mobileMenuButtonKey),
+            findsNothing,
+          );
         } else {
+          expect(
+            tester.getSize(find.byKey(AsodyaPortalAuthGate.topBarKey)).height,
+            AsodyaSpacing.mobileHeaderHeight,
+          );
           expect(
             find.byKey(AsodyaPortalAuthGate.mobileMenuButtonKey),
             findsOneWidget,
           );
+          await tester.tap(
+            find.byKey(AsodyaPortalAuthGate.mobileMenuButtonKey),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSize(find.byKey(AsodyaPortalAuthGate.mobileDrawerKey)).width,
+            viewport.width >= 600
+                ? AsodyaSpacing.tabletDrawerWidth
+                : AsodyaSpacing.mobileDrawerWidth,
+          );
+          await tester.tap(
+            find.byKey(AsodyaPortalAuthGate.mobileDrawerCloseKey),
+          );
+          await tester.pumpAndSettle();
         }
       },
     );

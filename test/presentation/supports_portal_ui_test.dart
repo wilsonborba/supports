@@ -870,7 +870,7 @@ void main() {
           return http.Response('{}', 404);
         });
 
-        // 1. Tablet rail + drawer check (768x1024).
+        // 1. Tablet Option A: 56px 2-element top bar (zero tablet rail) + 300px endDrawer.
         tester.view.physicalSize = const Size(768, 1024);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
@@ -889,10 +889,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(AsodyaWorkspaceShell.tabletRailKey), findsOneWidget);
+        expect(find.byKey(AsodyaWorkspaceShell.tabletRailKey), findsNothing);
+        expect(
+          tester.getSize(find.byKey(AsodyaWorkspaceShell.topBarKey)).height,
+          AsodyaSpacing.mobileHeaderHeight,
+        );
         await tester.tap(find.byKey(AsodyaWorkspaceShell.mobileDrawerButtonKey));
         await tester.pumpAndSettle();
-        expect(find.byKey(AsodyaWorkspaceShell.mobileDrawerKey), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(AsodyaWorkspaceShell.mobileDrawerKey)).width,
+          AsodyaSpacing.tabletDrawerWidth,
+        );
         await tester.tap(find.byKey(AsodyaWorkspaceShell.mobileDrawerCloseKey));
         await tester.pumpAndSettle();
         tabletDeps.dispose();

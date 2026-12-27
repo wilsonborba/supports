@@ -154,6 +154,7 @@ class _SupportsAppState extends State<SupportsApp> {
   late final SupportsDependencies _deps;
   late final bool _ownsDeps;
   late final ObservableListenable _authListenable;
+  final ValueNotifier<int> _uiRevision = ValueNotifier<int>(0);
   ThemeMode? _themeModeOverride;
   String _languageCode = 'en';
 
@@ -187,13 +188,22 @@ class _SupportsAppState extends State<SupportsApp> {
 
   @override
   void dispose() {
+    _uiRevision.dispose();
     if (_ownsDeps) {
       _deps.dispose();
     }
     super.dispose();
   }
 
-  void _handleToggleTheme(ThemeMode currentMode) {
+  ThemeMode _resolvedThemeMode() {
+    return _themeModeOverride ??
+        mapUserThemePreference(
+          _deps.authController.profile?.themePreference,
+        );
+  }
+
+  void _handleToggleTheme() {
+    final ThemeMode currentMode = _resolvedThemeMode();
     final Brightness platformBrightness =
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final bool isCurrentlyDark = currentMode == ThemeMode.dark ||
@@ -205,9 +215,9 @@ class _SupportsAppState extends State<SupportsApp> {
       _themeStorageKey,
       nextMode == ThemeMode.dark ? 'dark' : 'light',
     );
-    setState(() {
-      _themeModeOverride = nextMode;
-    });
+    _themeModeOverride = nextMode;
+    _uiRevision.value++;
+    setState(() {});
   }
 
   void _handleSelectLanguage(String code) {
@@ -216,9 +226,29 @@ class _SupportsAppState extends State<SupportsApp> {
     if (_languageCode == normalized) {
       return;
     }
-    setState(() {
-      _languageCode = normalized;
-    });
+    _languageCode = normalized;
+    _uiRevision.value++;
+    setState(() {});
+  }
+
+  Route<void> _buildRootRoute(RouteSettings _) {
+    return MaterialPageRoute<void>(
+      builder: (_) => ValueListenableBuilder<int>(
+        valueListenable: _uiRevision,
+        builder: (BuildContext _, int _, Widget? _) {
+          return AuthBootstrapScreen(
+            authController: _deps.authController,
+            ticketsController: _deps.ticketsController,
+            fileAdapter: _deps.fileAdapter,
+            languageCode: _languageCode,
+            onSelectLanguage: _handleSelectLanguage,
+            onToggleTheme: _handleToggleTheme,
+            openExternalUrl: widget.openExternalUrl,
+            avatarImageProviderBuilder: widget.avatarImageProviderBuilder,
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -228,11 +258,7 @@ class _SupportsAppState extends State<SupportsApp> {
       builder: (BuildContext context, Widget? _) {
         final bool minimal3d =
             _deps.authController.profile?.minimal3dMode ?? false;
-        final ThemeMode resolvedThemeMode =
-            _themeModeOverride ??
-            mapUserThemePreference(
-              _deps.authController.profile?.themePreference,
-            );
+        final ThemeMode resolvedThemeMode = _resolvedThemeMode();
 
         return MaterialApp(
           title: _deps.config.appDisplayName,
@@ -246,16 +272,8 @@ class _SupportsAppState extends State<SupportsApp> {
             minimal3dMode: minimal3d,
           ),
           themeMode: resolvedThemeMode,
-          home: AuthBootstrapScreen(
-            authController: _deps.authController,
-            ticketsController: _deps.ticketsController,
-            fileAdapter: _deps.fileAdapter,
-            languageCode: _languageCode,
-            onSelectLanguage: _handleSelectLanguage,
-            onToggleTheme: () => _handleToggleTheme(resolvedThemeMode),
-            openExternalUrl: widget.openExternalUrl,
-            avatarImageProviderBuilder: widget.avatarImageProviderBuilder,
-          ),
+          onGenerateRoute: _buildRootRoute,
+          onUnknownRoute: _buildRootRoute,
         );
       },
     );
