@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/i18n/supports_strings.dart';
 import '../../../dal/local/browser_file_adapter.dart';
+import '../../../dal/local/browser_storage_adapter.dart';
 import '../../../domain/controllers/auth_session_controller.dart';
 import '../../../domain/controllers/support_tickets_controller.dart';
 import '../handlers/observable_listenable.dart';
@@ -25,6 +26,7 @@ class AuthBootstrapScreen extends StatefulWidget {
     required this.languageCode,
     required this.onSelectLanguage,
     required this.onToggleTheme,
+    this.browserStorage,
     this.openExternalUrl,
     this.avatarImageProviderBuilder,
   });
@@ -38,6 +40,7 @@ class AuthBootstrapScreen extends StatefulWidget {
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final BrowserFileAdapter fileAdapter;
+  final BrowserStorageAdapter? browserStorage;
   final String languageCode;
   final ValueChanged<String> onSelectLanguage;
   final VoidCallback onToggleTheme;
@@ -112,6 +115,7 @@ class _AuthBootstrapScreenState extends State<AuthBootstrapScreen> {
             authController: auth,
             ticketsController: widget.ticketsController,
             fileAdapter: widget.fileAdapter,
+            browserStorage: widget.browserStorage,
             languageCode: widget.languageCode,
             onSelectLanguage: widget.onSelectLanguage,
             onOpenExternal: _launchExternal,
