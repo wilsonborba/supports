@@ -15,6 +15,7 @@ abstract final class SupportPrefillParser {
     'oryza-elo': 'oryzelo',
     'oryzaelo': 'oryzelo',
     'support': 'supports',
+    'auth': 'auth_apps',
   };
 
   /// Parses [uri] query parameters (or fragment query fallback) into a

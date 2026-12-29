@@ -13,6 +13,7 @@ import 'package:supports/core/settings.dart';
 import 'package:supports/dal/local/browser_file_adapter.dart';
 import 'package:supports/dal/local/browser_storage_adapter.dart';
 import 'package:supports/domain/models/support_enums.dart';
+import 'package:supports/presentation/frontend/handlers/support_app_catalog.dart';
 
 class _StubAvatarProvider extends ImageProvider<_StubAvatarProvider> {
   const _StubAvatarProvider(this.uri);
@@ -735,7 +736,13 @@ void main() {
         await tester.tap(find.text('Preview'));
         await tester.pumpAndSettle();
         expect(fetchedAttachmentRefs, <String>['att-img-1']);
-        expect(find.text('crash_trace.png'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(Dialog),
+            matching: find.text('crash_trace.png'),
+          ),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey<String>('attachment_preview_image')),
           findsOneWidget,
@@ -944,6 +951,171 @@ void main() {
         expect(tester.takeException(), isNull);
 
         mobileDeps.dispose();
+      },
+    );
+
+    testWidgets(
+      'lists all 13 Asodya source_app options, infers filename extension fallback, and renders inline attachment errors with retry',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1440, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        // Verify SupportAppCatalog exposes every registered Asodya ecosystem app.
+        final Set<String> catalogSlugs = SupportAppCatalog.knownApps
+            .map((SupportAppOption o) => o.slug)
+            .toSet();
+        for (final String slug in const <String>[
+          'tasks',
+          'annotations',
+          'certifications',
+          'cortex',
+          'reports',
+          'parallax',
+          'oryzelo',
+          'domain',
+          'profile',
+          'supports',
+          'admin',
+          'auth_apps',
+          'autodroid',
+        ]) {
+          expect(catalogSlugs, contains(slug));
+        }
+
+        int attachmentAttempts = 0;
+        final MockClient mockHttp = MockClient.streaming((
+          http.BaseRequest request,
+          http.ByteStream stream,
+        ) async {
+          await stream.toBytes();
+          final String path = request.url.path;
+          if (path.endsWith('version.json')) {
+            return _jsonStreamResponse(_versionPayload(), 200);
+          }
+          if (path == '/user/profile/v1/') {
+            return _jsonStreamResponse(_memberProfilePayload(), 200);
+          }
+          if (request.method == 'GET' && path == '/apps/support/v1/tickets') {
+            return _jsonStreamResponse(<String, dynamic>{
+              'message': 'OK',
+              'data': <dynamic>[
+                <String, dynamic>{
+                  'id': 't-err-1',
+                  'user_uuid_id': 'u-42',
+                  'source_app': 'supports',
+                  'status': 'open',
+                  'category': 'bug',
+                  'priority': 'high',
+                  'subject': 'Attachment error retry check',
+                  'created_at': '2026-12-29T09:00:00Z',
+                  'updated_at': '2026-12-29T09:00:00Z',
+                },
+              ],
+            }, 200);
+          }
+          if (request.method == 'GET' &&
+              path == '/apps/support/v1/tickets/t-err-1') {
+            return _jsonStreamResponse(<String, dynamic>{
+              'message': 'OK',
+              'data': <String, dynamic>{
+                'id': 't-err-1',
+                'user_uuid_id': 'u-42',
+                'source_app': 'supports',
+                'status': 'open',
+                'category': 'bug',
+                'priority': 'high',
+                'subject': 'Attachment error retry check',
+                'messages': <dynamic>[
+                  <String, dynamic>{
+                    'id': 'm-err-1',
+                    'sender': 'user',
+                    'body': 'Attached screenshot without content-disposition.',
+                    'attachment_reference': 'deadbeef1234567890abcdef12345678',
+                    'timestamp': '2026-12-29T09:00:00Z',
+                    'read': true,
+                  },
+                ],
+              },
+            }, 200);
+          }
+          if (request.method == 'GET' &&
+              path ==
+                  '/apps/support/v1/attachments/deadbeef1234567890abcdef12345678') {
+            attachmentAttempts += 1;
+            if (attachmentAttempts == 1) {
+              return _jsonStreamResponse(<String, dynamic>{
+                'message': <String, dynamic>{
+                  'code': 'attachment_not_found',
+                  'text': 'Attachment not found.',
+                },
+                'data': null,
+              }, 404);
+            }
+            // Retry succeeds WITHOUT Content-Disposition -> infers .png from Content-Type!
+            return http.StreamedResponse(
+              Stream<List<int>>.value(_samplePngBytes),
+              200,
+              headers: <String, String>{
+                'content-type': 'image/png',
+              },
+            );
+          }
+          return _jsonStreamResponse(<String, dynamic>{'message': 'OK', 'data': null}, 200);
+        });
+
+        final SupportsDependencies deps = SupportsDependencies.create(
+          httpClient: mockHttp,
+          browserStorage: InMemoryBrowserStorageAdapter(),
+          browserFileAdapter: InMemoryBrowserFileAdapter(),
+        );
+        await tester.pumpWidget(
+          SupportsApp(
+            dependencies: deps,
+            avatarImageProviderBuilder: (Uri uri) => _StubAvatarProvider(uri),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(AsodyaWorkspaceShell.navItemKey('tickets')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey<String>('inbox_ticket_t-err-1')),
+        );
+        await tester.pumpAndSettle();
+
+        // 1st click: 404 renders inline error directly on the attachment card.
+        await tester.tap(find.text('Preview'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'attachment_error_deadbeef1234567890abcdef12345678',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Retry Preview'), findsOneWidget);
+
+        // 2nd click: Retry succeeds, clears inline error, and infers .png extension!
+        await tester.tap(find.text('Retry Preview'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'attachment_error_deadbeef1234567890abcdef12345678',
+            ),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(Dialog),
+            matching: find.text('deadbeef1234567890abcdef12345678.png'),
+          ),
+          findsOneWidget,
+        );
+        deps.dispose();
       },
     );
   });
