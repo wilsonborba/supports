@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/i18n/supports_strings.dart';
 import '../../../core/settings.dart';
 import '../../../dal/local/browser_file_adapter.dart';
+import '../../../dal/local/browser_storage_adapter.dart';
 import '../../../domain/controllers/auth_session_controller.dart';
 import '../../../domain/controllers/support_tickets_controller.dart';
 import '../../../domain/models/support_enums.dart';
@@ -30,12 +31,14 @@ class SupportsPortalShell extends StatefulWidget {
     required this.onSelectLanguage,
     required this.onOpenExternal,
     required this.onToggleTheme,
+    this.browserStorage,
     this.avatarImageProviderBuilder,
   });
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final BrowserFileAdapter fileAdapter;
+  final BrowserStorageAdapter? browserStorage;
   final String languageCode;
   final ValueChanged<String> onSelectLanguage;
   final Future<void> Function(Uri uri) onOpenExternal;
@@ -64,6 +67,7 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
       authController: widget.authController,
       ticketsController: widget.ticketsController,
       fileAdapter: widget.fileAdapter,
+      storage: widget.browserStorage,
     );
     _authListenable = ObservableListenable(widget.authController);
     _ticketsListenable = ObservableListenable(widget.ticketsController);
@@ -300,7 +304,10 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
             widget.onOpenExternal(uri);
           },
           onToggleTheme: widget.onToggleTheme,
-          onSignOut: () => auth.signOut(),
+          onSignOut: () {
+            _handler.clearPersistedNavigation();
+            auth.signOut();
+          },
           body: _buildDestinationBody(strings),
         );
       },

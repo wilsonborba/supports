@@ -240,6 +240,7 @@ class _SupportsAppState extends State<SupportsApp> {
             authController: _deps.authController,
             ticketsController: _deps.ticketsController,
             fileAdapter: _deps.fileAdapter,
+            browserStorage: _deps.browserStorage,
             languageCode: _languageCode,
             onSelectLanguage: _handleSelectLanguage,
             onToggleTheme: _handleToggleTheme,
