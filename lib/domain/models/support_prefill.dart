@@ -16,8 +16,12 @@ const Map<String, String> _knownAppDisplayNames = <String, String>{
   'oryzelo': 'Oryzelo',
   'oryzaelo': 'Oryzelo',
   'supports': 'Support',
+  'support': 'Support',
   'profile': 'Profile',
   'admin': 'Admin',
+  'auth_apps': 'Authentication',
+  'auth': 'Authentication',
+  'autodroid': 'AutoDroid',
 };
 
 /// Immutable ticket creation prefill parsed from query parameters such as

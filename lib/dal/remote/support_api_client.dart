@@ -262,9 +262,13 @@ class SupportApiClient {
     );
     final String contentType =
         response.header('content-type') ?? 'application/octet-stream';
+    final String fallbackName = _fallbackFileNameWithExtension(
+      validated,
+      contentType,
+    );
     final String fileName = extractFilenameFromContentDisposition(
       response.header('content-disposition'),
-      fallback: validated,
+      fallback: fallbackName,
     );
     final int? contentLength = int.tryParse(
       response.header('content-length') ?? '',
@@ -279,6 +283,42 @@ class SupportApiClient {
       contentLength: contentLength,
       etag: etag,
     );
+  }
+
+  /// Appends a safe file extension derived from [contentType] when [reference]
+  /// does not already end with an extension (for example, raw 32-hex FSM keys).
+  static String _fallbackFileNameWithExtension(
+    String reference,
+    String contentType,
+  ) {
+    if (reference.contains('.')) {
+      return reference;
+    }
+    final String mime = contentType.split(';').first.trim().toLowerCase();
+    const Map<String, String> extByMime = <String, String>{
+      'image/png': '.png',
+      'image/jpeg': '.jpg',
+      'image/webp': '.webp',
+      'image/gif': '.gif',
+      'image/bmp': '.bmp',
+      'image/avif': '.avif',
+      'application/pdf': '.pdf',
+      'text/plain': '.txt',
+      'text/csv': '.csv',
+      'text/markdown': '.md',
+      'application/json': '.json',
+      'application/zip': '.zip',
+      'application/gzip': '.gz',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+      'video/mp4': '.mp4',
+      'video/webm': '.webm',
+      'audio/mpeg': '.mp3',
+      'audio/wav': '.wav',
+    };
+    final String? ext = extByMime[mime];
+    return ext != null ? '$reference$ext' : reference;
   }
 
   /// Validates an attachment reference using the exact constraints enforced by
