@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/settings.dart';
 import '../../../dal/local/browser_file_adapter.dart';
+import '../../../dal/local/browser_storage_adapter.dart';
 import '../../../domain/controllers/auth_session_controller.dart';
 import '../../../domain/controllers/support_tickets_controller.dart';
 import '../../../domain/models/support_attachment.dart';
@@ -61,17 +62,71 @@ class AttachmentPickOutcome {
 /// and authenticated attachment download/preview caching without putting
 /// business logic inside visual widgets.
 class SupportPortalHandler extends ChangeNotifier {
+  static const String destinationStorageKey = 'supports.last_destination';
+  static const String statusFilterStorageKey = 'supports.last_status_filter';
+  static const String ticketIdStorageKey = 'supports.last_ticket_id';
+
   SupportPortalHandler({
     required this.authController,
     required this.ticketsController,
     required this.fileAdapter,
-  }) : _destination = authController.prefill.hasPrefill
-           ? SupportPortalDestination.newTicket
-           : SupportPortalDestination.overview;
+    this.storage,
+  }) : _destination = _resolveInitialDestination(authController, storage),
+       _statusFilter = _resolveInitialStatusFilter(authController, storage),
+       _pendingRestoreTicketId = _resolveInitialTicketId(
+         authController,
+         storage,
+       ) {
+    if (_pendingRestoreTicketId != null) {
+      ticketsController.addListener(_onTicketsChangedForRestore);
+      _maybeRestoreTicket();
+    }
+  }
+
+  static SupportPortalDestination _resolveInitialDestination(
+    AuthSessionController authController,
+    BrowserStorageAdapter? storage,
+  ) {
+    if (authController.prefill.hasPrefill) {
+      return SupportPortalDestination.newTicket;
+    }
+    final String? saved = storage?.readLocalValue(destinationStorageKey)?.trim();
+    if (saved != null && saved.isNotEmpty) {
+      return SupportPortalDestination.fromId(saved);
+    }
+    return SupportPortalDestination.overview;
+  }
+
+  static SupportTicketStatus? _resolveInitialStatusFilter(
+    AuthSessionController authController,
+    BrowserStorageAdapter? storage,
+  ) {
+    if (authController.prefill.hasPrefill) {
+      return null;
+    }
+    return SupportTicketStatus.tryParse(
+      storage?.readLocalValue(statusFilterStorageKey),
+    );
+  }
+
+  static String? _resolveInitialTicketId(
+    AuthSessionController authController,
+    BrowserStorageAdapter? storage,
+  ) {
+    if (authController.prefill.hasPrefill) {
+      return null;
+    }
+    final String? saved = storage?.readLocalValue(ticketIdStorageKey)?.trim();
+    if (saved == null || saved.isEmpty) {
+      return null;
+    }
+    return saved;
+  }
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final BrowserFileAdapter fileAdapter;
+  final BrowserStorageAdapter? storage;
 
   SupportPortalDestination _destination;
   SupportTicketStatus? _statusFilter;
@@ -79,8 +134,70 @@ class SupportPortalHandler extends ChangeNotifier {
   String? _sourceAppFilter;
   String _searchQuery = '';
   bool _showingMobileThread = false;
+  String? _pendingRestoreTicketId;
   String? _localErrorMessage;
   String? _localStatusMessage;
+
+  void _onTicketsChangedForRestore() {
+    _maybeRestoreTicket();
+  }
+
+  void _maybeRestoreTicket() {
+    final String? ticketId = _pendingRestoreTicketId;
+    if (ticketId == null) {
+      return;
+    }
+    if (ticketsController.isLoadingList) {
+      return;
+    }
+    if (ticketsController.tickets.isEmpty) {
+      return;
+    }
+    _pendingRestoreTicketId = null;
+    ticketsController.removeListener(_onTicketsChangedForRestore);
+    if (_destination != SupportPortalDestination.tickets) {
+      return;
+    }
+    final bool exists = ticketsController.tickets.any(
+      (SupportTicket t) => t.id == ticketId,
+    );
+    if (exists) {
+      openTicket(ticketId);
+    } else {
+      storage?.removeLocalValue(ticketIdStorageKey);
+    }
+  }
+
+  void _persistNavigation({bool clearTicket = false}) {
+    final BrowserStorageAdapter? s = storage;
+    if (s == null) {
+      return;
+    }
+    s.writeLocalValue(destinationStorageKey, _destination.id);
+    if (_statusFilter != null) {
+      s.writeLocalValue(statusFilterStorageKey, _statusFilter!.apiValue);
+    } else {
+      s.removeLocalValue(statusFilterStorageKey);
+    }
+    if (clearTicket) {
+      s.removeLocalValue(ticketIdStorageKey);
+    }
+  }
+
+  /// Clears saved portal destination, status filter, and selected ticket on sign-out.
+  void clearPersistedNavigation() {
+    _pendingRestoreTicketId = null;
+    ticketsController.removeListener(_onTicketsChangedForRestore);
+    storage?.removeLocalValue(destinationStorageKey);
+    storage?.removeLocalValue(statusFilterStorageKey);
+    storage?.removeLocalValue(ticketIdStorageKey);
+  }
+
+  @override
+  void dispose() {
+    ticketsController.removeListener(_onTicketsChangedForRestore);
+    super.dispose();
+  }
 
   final Map<String, SupportAttachmentDownload> _attachmentCache =
       <String, SupportAttachmentDownload>{};
@@ -154,6 +271,7 @@ class SupportPortalHandler extends ChangeNotifier {
     if (destination != SupportPortalDestination.tickets) {
       _showingMobileThread = false;
     }
+    _persistNavigation(clearTicket: destination != SupportPortalDestination.tickets);
     notifyListeners();
   }
 
@@ -162,6 +280,7 @@ class SupportPortalHandler extends ChangeNotifier {
     _destination = SupportPortalDestination.tickets;
     _statusFilter = status;
     _showingMobileThread = false;
+    _persistNavigation(clearTicket: true);
     notifyListeners();
   }
 
@@ -170,6 +289,7 @@ class SupportPortalHandler extends ChangeNotifier {
       return;
     }
     _statusFilter = status;
+    _persistNavigation();
     notifyListeners();
   }
 
@@ -209,6 +329,7 @@ class SupportPortalHandler extends ChangeNotifier {
     _categoryFilter = null;
     _sourceAppFilter = null;
     _searchQuery = '';
+    _persistNavigation();
     notifyListeners();
   }
 
@@ -216,6 +337,8 @@ class SupportPortalHandler extends ChangeNotifier {
   Future<SupportTicket?> openTicket(String ticketId) async {
     _destination = SupportPortalDestination.tickets;
     _showingMobileThread = true;
+    _persistNavigation();
+    storage?.writeLocalValue(ticketIdStorageKey, ticketId);
     clearLocalFeedback(notify: false);
     notifyListeners();
     return ticketsController.selectTicket(ticketId, markAsRead: true);
@@ -226,12 +349,14 @@ class SupportPortalHandler extends ChangeNotifier {
       return;
     }
     _showingMobileThread = false;
+    storage?.removeLocalValue(ticketIdStorageKey);
     notifyListeners();
   }
 
   /// Opens the ticket creation view.
   void openNewTicket() {
     _destination = SupportPortalDestination.newTicket;
+    _persistNavigation(clearTicket: true);
     clearLocalFeedback(notify: false);
     notifyListeners();
   }
@@ -241,6 +366,8 @@ class SupportPortalHandler extends ChangeNotifier {
     clearFilters();
     _destination = SupportPortalDestination.tickets;
     _showingMobileThread = true;
+    _persistNavigation();
+    storage?.writeLocalValue(ticketIdStorageKey, ticket.id);
     _localErrorMessage = null;
     _localStatusMessage = 'Support ticket created.';
     notifyListeners();

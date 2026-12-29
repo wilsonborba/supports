@@ -5,6 +5,9 @@ import 'app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Capture browser URI before URL strategy initialization so /sync SSO
+  // exchange tokens are never stripped on frame 1.
+  final Uri initialUri = Uri.base;
   usePathUrlStrategy();
-  runApp(const SupportsApp());
+  runApp(SupportsApp(initialUri: initialUri));
 }

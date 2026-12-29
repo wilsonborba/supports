@@ -1,8 +1,10 @@
 import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/i18n/supports_strings.dart';
 import '../../../core/settings.dart';
 import '../../../dal/local/browser_file_adapter.dart';
+import '../../../dal/local/browser_storage_adapter.dart';
 import '../../../domain/controllers/auth_session_controller.dart';
 import '../../../domain/controllers/support_tickets_controller.dart';
 import '../../../domain/models/support_enums.dart';
@@ -25,14 +27,20 @@ class SupportsPortalShell extends StatefulWidget {
     required this.authController,
     required this.ticketsController,
     required this.fileAdapter,
+    required this.languageCode,
+    required this.onSelectLanguage,
     required this.onOpenExternal,
     required this.onToggleTheme,
+    this.browserStorage,
     this.avatarImageProviderBuilder,
   });
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final BrowserFileAdapter fileAdapter;
+  final BrowserStorageAdapter? browserStorage;
+  final String languageCode;
+  final ValueChanged<String> onSelectLanguage;
   final Future<void> Function(Uri uri) onOpenExternal;
   final VoidCallback onToggleTheme;
   final ImageProvider<Object> Function(Uri uri)? avatarImageProviderBuilder;
@@ -59,6 +67,7 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
       authController: widget.authController,
       ticketsController: widget.ticketsController,
       fileAdapter: widget.fileAdapter,
+      storage: widget.browserStorage,
     );
     _authListenable = ObservableListenable(widget.authController);
     _ticketsListenable = ObservableListenable(widget.ticketsController);
@@ -122,6 +131,8 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
       listenable: _mergedListenable,
       builder: (BuildContext context, Widget? _) {
         final AuthSessionController auth = widget.authController;
+        final SupportsStrings strings =
+            SupportsStrings.ofCode(widget.languageCode);
         final UserProfile profile = auth.profile!;
         final SupportsConfig config = auth.config;
         final Uri resolvedAvatarUri =
@@ -158,50 +169,50 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
             <AsodyaSidebarSection>[
               AsodyaSidebarSection(
                 id: 'tickets',
-                title: 'Tickets',
+                title: strings.sectionTickets,
                 items: <AsodyaWorkspaceNavItem>[
                   AsodyaWorkspaceNavItem(
                     id: 'tickets',
-                    label: 'All Tickets',
+                    label: strings.navAllTickets,
                     icon: AsodyaIcons.inbox,
                     badgeLabel: totalCount > 0 ? '$totalCount' : null,
                     showInMobileBottomBar: true,
                   ),
                   AsodyaWorkspaceNavItem(
                     id: 'tickets_open',
-                    label: 'Open',
+                    label: strings.navOpen,
                     icon: AsodyaIcons.chat,
                     badgeLabel: openCount > 0 ? '$openCount' : null,
                     showInMobileBottomBar: false,
                   ),
                   AsodyaWorkspaceNavItem(
                     id: 'tickets_resolved',
-                    label: 'Resolved',
+                    label: strings.navResolved,
                     icon: AsodyaIcons.checkCircle,
                     badgeLabel: resolvedCount > 0 ? '$resolvedCount' : null,
                     showInMobileBottomBar: false,
                   ),
                 ],
               ),
-              const AsodyaSidebarSection(
+              AsodyaSidebarSection(
                 id: 'insights',
-                title: 'Insights',
+                title: strings.sectionInsights,
                 items: <AsodyaWorkspaceNavItem>[
                   AsodyaWorkspaceNavItem(
                     id: 'overview',
-                    label: 'Reports Metrics',
+                    label: strings.navReportsMetrics,
                     icon: AsodyaIcons.dashboard,
                     showInMobileBottomBar: true,
                   ),
                 ],
               ),
-              const AsodyaSidebarSection(
+              AsodyaSidebarSection(
                 id: 'actions',
-                title: 'Workspace',
+                title: strings.sectionWorkspace,
                 items: <AsodyaWorkspaceNavItem>[
                   AsodyaWorkspaceNavItem(
                     id: 'new_ticket',
-                    label: 'New Ticket',
+                    label: strings.navNewTicket,
                     icon: AsodyaIcons.addCircle,
                     showInMobileBottomBar: true,
                   ),
@@ -219,11 +230,10 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
         );
 
         final AsodyaSidebarStatusCard statusCard = AsodyaSidebarStatusCard(
-          title: 'Support SLA',
-          subtitle:
-              activeCount > 0
-                  ? '$activeCount active ticket(s)'
-                  : 'All tickets up to date',
+          title: strings.statusCardTitle,
+          subtitle: activeCount > 0
+              ? strings.activeTicketsSubtitle(activeCount)
+              : strings.allUpToDateSubtitle,
           tone:
               widget.ticketsController.errorMessage != null
                   ? AsodyaSemanticTone.warning
@@ -250,8 +260,11 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
           avatarImageProviderOverride: avatarProviderOverride,
           showEcosystemShortcuts: true,
           showThemeToggle: true,
+          activeLanguageCode: widget.languageCode,
+          languageOptions: AsodyaLanguageOption.defaults,
+          onSelectLanguage: widget.onSelectLanguage,
           searchController: _topBarSearchController,
-          searchHint: 'Search tickets by subject, ID, or app...',
+          searchHint: strings.topBarSearchHint,
           searchShortcutBadge: 'Ctrl + K',
           onSearchChanged: (String query) {
             _handler.setSearchQuery(query);
@@ -269,7 +282,7 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
               _handler.destination != SupportPortalDestination.newTicket
                   ? AsodyaButton(
                       key: const ValueKey<String>('topbar_new_ticket_button'),
-                      label: 'New Ticket',
+                      label: strings.navNewTicket,
                       variant: AsodyaButtonVariant.primary,
                       size: AsodyaButtonSize.small,
                       leading: const AsodyaIcon(AsodyaIcons.add, size: 14),
@@ -291,14 +304,17 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
             widget.onOpenExternal(uri);
           },
           onToggleTheme: widget.onToggleTheme,
-          onSignOut: () => auth.signOut(),
-          body: _buildDestinationBody(),
+          onSignOut: () {
+            _handler.clearPersistedNavigation();
+            auth.signOut();
+          },
+          body: _buildDestinationBody(strings),
         );
       },
     );
   }
 
-  Widget _buildDestinationBody() {
+  Widget _buildDestinationBody(SupportsStrings strings) {
     switch (_handler.destination) {
       case SupportPortalDestination.overview:
         return SupportOverviewView(
@@ -306,6 +322,7 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
           ticketsController: widget.ticketsController,
           handler: _handler,
           onOpenExternal: widget.onOpenExternal,
+          strings: strings,
         );
       case SupportPortalDestination.tickets:
         return SupportTicketsView(
@@ -313,6 +330,7 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
           ticketsController: widget.ticketsController,
           handler: _handler,
           onOpenExternal: widget.onOpenExternal,
+          strings: strings,
         );
       case SupportPortalDestination.newTicket:
         return SupportCreateTicketView(
@@ -320,6 +338,7 @@ class _SupportsPortalShellState extends State<SupportsPortalShell> {
           ticketsController: widget.ticketsController,
           handler: _handler,
           onOpenExternal: widget.onOpenExternal,
+          strings: strings,
         );
     }
   }

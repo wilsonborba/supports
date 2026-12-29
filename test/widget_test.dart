@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:supports/app.dart';
 import 'package:supports/dal/local/browser_file_adapter.dart';
 import 'package:supports/dal/local/browser_storage_adapter.dart';
+import 'package:supports/presentation/frontend/widgets/auth_bootstrap_screen.dart';
 
 class _FailingAvatarImageProvider
     extends ImageProvider<_FailingAvatarImageProvider> {
@@ -82,7 +83,7 @@ http.Response _profileResponse({
 void main() {
   group('SupportsApp Auth-First gate and AsodyaWorkspaceShell', () {
     testWidgets(
-      'redirects unauthenticated visit directly to auth.asodya.com, preserves ?app= prefill, and renders zero marketing landing page',
+      'waits calmly on AsodyaPortalAuthGate without auto-redirecting, translates EN/PT/TH, toggles theme, and redirects on explicit Sign In tap',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1280, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -112,32 +113,71 @@ void main() {
           httpClient: mockHttp,
           browserStorage: storage,
           browserFileAdapter: InMemoryBrowserFileAdapter(),
-          autoRedirectWhenUnauthenticated: true,
         );
 
-        await tester.pumpWidget(SupportsApp(dependencies: deps));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+        expect(deps.authController.autoRedirectWhenUnauthenticated, isFalse);
 
-        expect(storage.lastRedirectTarget, isNotNull);
-        expect(storage.lastRedirectTarget!.origin, 'https://auth.asodya.com');
-        expect(storage.lastRedirectTarget!.path, '/login');
+        await tester.pumpWidget(SupportsApp(dependencies: deps));
+        await tester.pumpAndSettle();
+
+        expect(storage.lastRedirectTarget, isNull);
         expect(find.byType(AsodyaWorkspaceShell), findsNothing);
-        expect(find.byType(AsodyaEmptyState), findsOneWidget);
+        expect(find.byType(AsodyaPortalAuthGate), findsOneWidget);
+        expect(find.byKey(AuthBootstrapScreen.gateSceneKey), findsOneWidget);
+        expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+        expect(find.byType(AsodyaThemeToggle), findsOneWidget);
         expect(find.byType(AsodyaFooter), findsOneWidget);
-        expect(find.text('Supports'), findsOneWidget);
+        expect(find.text('Support'), findsWidgets);
+        expect(find.text('Support, built into Asodya'), findsOneWidget);
         expect(find.text('Prefilled app: Tasks'), findsOneWidget);
-        expect(find.text('Continue to Sign In'), findsOneWidget);
+        expect(find.text('Sign In'), findsOneWidget);
         expect(
           find.text('v0.1.0 \u00B7 2026-12-27 04:00:00 ICT'),
           findsOneWidget,
         );
 
+        // Switching language via AsodyaLanguageSelector translates auth gate copy and persists choice.
+        await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('pt')));
+        await tester.pumpAndSettle();
+        expect(find.text('Suporte integrado ao Asodya'), findsOneWidget);
+        expect(find.text('Entrar'), findsOneWidget);
+        expect(storage.readLocalValue('supports.language_code'), 'pt');
+
+        await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('th')));
+        await tester.pumpAndSettle();
+        expect(find.text('เข้าสู่ระบบ'), findsOneWidget);
+        expect(storage.readLocalValue('supports.language_code'), 'th');
+
+        // Toggling theme updates MaterialApp.themeMode and persists choice.
+        await tester.tap(find.byType(AsodyaThemeToggle));
+        await tester.pumpAndSettle();
+        final MaterialApp toggledApp = tester.widget<MaterialApp>(
+          find.byType(MaterialApp),
+        );
+        expect(
+          toggledApp.themeMode == ThemeMode.dark ||
+              toggledApp.themeMode == ThemeMode.light,
+          isTrue,
+        );
+        expect(storage.readLocalValue('supports.theme_mode'), isNotNull);
+
+        // Only tapping Sign In initiates redirect to auth.asodya.com with encrypted app_context.
+        await tester.tap(find.byKey(AsodyaPortalAuthGate.signInButtonKey));
+        await tester.pump();
+        expect(storage.lastRedirectTarget, isNotNull);
+        expect(storage.lastRedirectTarget!.origin, 'https://auth.asodya.com');
+        expect(storage.lastRedirectTarget!.path, '/login');
+        expect(storage.lastRedirectTarget!.queryParameters['app_context'], isNotEmpty);
+
         deps.dispose();
       },
     );
 
-    testWidgets('shows clean error gate and recovers when Retry Session Check is tapped', (
+    testWidgets('shows clean error gate and recovers when Retry is tapped', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(1280, 900);
@@ -189,14 +229,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Session Error'), findsOneWidget);
+      expect(find.byType(AsodyaPortalAuthGate), findsOneWidget);
+      expect(find.byKey(AsodyaPortalAuthGate.errorBannerKey), findsOneWidget);
       expect(
         find.text('Auth gateway temporarily unavailable.'),
         findsOneWidget,
       );
 
       await tester.tap(
-        find.byKey(const ValueKey<String>('auth_gate_retry_button')),
+        find.byKey(AsodyaPortalAuthGate.secondaryButtonKey),
       );
       await tester.pumpAndSettle();
 
@@ -285,7 +326,30 @@ void main() {
         );
         expect(find.text('GH'), findsOneWidget);
 
-        // Profile shortcut visible; Admin shortcut strictly hidden for accessLevel 0.
+        // AS3.CHROME.MATRIX.01: desktop top bar is minimal 56px; bottom-left sidebar
+        // account panel holds Profile/Admin shortcuts, theme toggle, and language selector.
+        expect(
+          tester.getSize(find.byKey(AsodyaWorkspaceShell.topBarKey)).height,
+          AsodyaSpacing.workspaceDesktopTopBarHeight,
+        );
+        expect(
+          find.byKey(AsodyaWorkspaceShell.profileShortcutKey),
+          findsNothing,
+        );
+        expect(
+          find.byKey(AsodyaWorkspaceShell.adminShortcutKey),
+          findsNothing,
+        );
+
+        await tester.tap(
+          find.byKey(AsodyaWorkspaceShell.sidebarAccountTriggerKey),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(AsodyaWorkspaceShell.sidebarAccountPanelKey),
+          findsOneWidget,
+        );
         expect(
           find.byKey(AsodyaWorkspaceShell.profileShortcutKey),
           findsOneWidget,
@@ -323,17 +387,31 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        // Theme starts in dark mode per UserProfile and toggles interactively via avatar menu.
+        // Expand sidebar again; inline account panel remains accessible with theme toggle.
+        await tester.tap(find.byKey(AsodyaWorkspaceShell.sidebarToggleKey));
+        await tester.pumpAndSettle();
+        if (find
+            .byKey(AsodyaWorkspaceShell.sidebarAccountPanelKey)
+            .evaluate()
+            .isEmpty) {
+          await tester.tap(
+            find.byKey(AsodyaWorkspaceShell.sidebarAccountTriggerKey),
+          );
+          await tester.pumpAndSettle();
+        }
+
         MaterialApp appWidget = tester.widget<MaterialApp>(
           find.byType(MaterialApp),
         );
         expect(appWidget.themeMode, ThemeMode.dark);
+        expect(find.text('Grace Hopper'), findsWidgets);
 
-        await tester.tap(find.byKey(AsodyaUserAvatar.buttonKey));
-        await tester.pumpAndSettle();
-        expect(find.text('Grace Hopper'), findsOneWidget);
-        expect(find.byKey(AsodyaUserAvatar.menuAdminKey), findsNothing);
-        await tester.tap(find.byKey(AsodyaUserAvatar.menuThemeKey));
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(AsodyaWorkspaceShell.sidebarAccountPanelKey),
+            matching: find.byType(AsodyaThemeToggle),
+          ),
+        );
         await tester.pumpAndSettle();
 
         appWidget = tester.widget<MaterialApp>(find.byType(MaterialApp));
@@ -382,6 +460,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(
+          find.byKey(AsodyaWorkspaceShell.sidebarAccountTriggerKey),
+        );
+        await tester.pumpAndSettle();
+
         expect(
           find.byKey(AsodyaWorkspaceShell.adminShortcutKey),
           findsOneWidget,
@@ -389,6 +472,176 @@ void main() {
         await tester.tap(find.byKey(AsodyaWorkspaceShell.adminShortcutKey));
         await tester.pump();
         expect(openedUrls, <Uri>[Uri.parse('https://admin.asodya.com')]);
+
+        deps.dispose();
+      },
+    );
+
+    testWidgets(
+      'restores persisted theme and language across reload and translates authenticated dashboard via inline sidebar language selector',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final MockClient mockHttp = MockClient((http.Request request) async {
+          if (request.url.path.endsWith('version.json')) {
+            return _versionResponse();
+          }
+          if (request.url.path == '/user/profile/v1/') {
+            return _profileResponse(themeMode: 'dark');
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{'message': 'OK', 'data': <dynamic>[]}),
+            200,
+          );
+        });
+
+        final InMemoryBrowserStorageAdapter storage =
+            InMemoryBrowserStorageAdapter(
+              initialLocalStorage: <String, String>{
+                'supports.theme_mode': 'light',
+                'supports.language_code': 'pt',
+              },
+            );
+
+        final SupportsDependencies deps = SupportsDependencies.create(
+          httpClient: mockHttp,
+          browserStorage: storage,
+          browserFileAdapter: InMemoryBrowserFileAdapter(),
+        );
+
+        await tester.pumpWidget(
+          SupportsApp(
+            dependencies: deps,
+            avatarImageProviderBuilder: (Uri uri) =>
+                _FailingAvatarImageProvider(uri),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final MaterialApp appWidget = tester.widget<MaterialApp>(
+          find.byType(MaterialApp),
+        );
+        expect(appWidget.themeMode, ThemeMode.light);
+        expect(find.text('Visao Geral do Suporte'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(AsodyaWorkspaceShell.sidebarAccountTriggerKey),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(AsodyaWorkspaceShell.sidebarAccountPanelKey),
+            matching: find.byType(AsodyaLanguageSelector),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(AsodyaWorkspaceShell.sidebarAccountPanelKey),
+            matching: find.byType(AsodyaThemeToggle),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(AsodyaWorkspaceShell.sidebarAccountPanelKey),
+            matching: find.text('TH'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('ภาพรวมการช่วยเหลือ'), findsOneWidget);
+        expect(storage.readLocalValue('supports.language_code'), 'th');
+
+        deps.dispose();
+      },
+    );
+
+    testWidgets(
+      'preserves initialUri /sync?auth_exchange_token and redeems POST /apps/api/v1/exchange even if browser URI is rewritten to /',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final List<Map<String, dynamic>> exchangeBodies =
+            <Map<String, dynamic>>[];
+        bool exchanged = false;
+
+        final MockClient mockHttp = MockClient((http.Request request) async {
+          if (request.url.path.endsWith('version.json')) {
+            return _versionResponse();
+          }
+          if (request.method == 'POST' &&
+              request.url.path == '/apps/api/v1/exchange') {
+            exchangeBodies.add(
+              jsonDecode(request.body) as Map<String, dynamic>,
+            );
+            exchanged = true;
+            return http.Response(
+              jsonEncode(<String, dynamic>{'message': 'OK', 'data': null}),
+              200,
+            );
+          }
+          if (request.url.path == '/user/profile/v1/') {
+            if (!exchanged) {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'message': <String, dynamic>{
+                    'code': 'authentication_required',
+                    'text': 'Auth required.',
+                  },
+                  'data': null,
+                }),
+                401,
+              );
+            }
+            return _profileResponse();
+          }
+          if (request.url.path == '/apps/support/v1/tickets') {
+            return http.Response(
+              jsonEncode(<String, dynamic>{'message': 'OK', 'data': <dynamic>[]}),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        });
+
+        final InMemoryBrowserStorageAdapter storage =
+            InMemoryBrowserStorageAdapter(
+              initialUri: Uri.parse('https://supports.asodya.com/'),
+              initialCookies: <String, String>{'csrf': 'csrf-sync'},
+            );
+
+        final SupportsDependencies deps = SupportsDependencies.create(
+          httpClient: mockHttp,
+          browserStorage: storage,
+          browserFileAdapter: InMemoryBrowserFileAdapter(),
+        );
+
+        await tester.pumpWidget(
+          SupportsApp(
+            dependencies: deps,
+            initialUri: Uri.parse(
+              'https://supports.asodya.com/sync?auth_exchange_token=tok_sup_123',
+            ),
+            avatarImageProviderBuilder: (Uri uri) =>
+                _FailingAvatarImageProvider(uri),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(exchangeBodies, <Map<String, dynamic>>[
+          <String, dynamic>{
+            'auth_exchange_token': 'tok_sup_123',
+            'app': 'supports',
+          },
+        ]);
+        expect(find.byType(AsodyaWorkspaceShell), findsOneWidget);
+        expect(find.text('Support Overview'), findsOneWidget);
 
         deps.dispose();
       },

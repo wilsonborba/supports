@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/i18n/supports_strings.dart';
 import '../../../../domain/controllers/auth_session_controller.dart';
 import '../../../../domain/controllers/support_tickets_controller.dart';
 import '../../../../domain/models/support_enums.dart';
@@ -26,12 +27,14 @@ class SupportTicketsView extends StatefulWidget {
     required this.ticketsController,
     required this.handler,
     required this.onOpenExternal,
+    this.strings,
   });
 
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
   final SupportPortalHandler handler;
   final Future<void> Function(Uri uri) onOpenExternal;
+  final SupportsStrings? strings;
 
   @override
   State<SupportTicketsView> createState() => _SupportTicketsViewState();
@@ -70,6 +73,8 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
   Widget build(BuildContext context) {
     _syncSearchController();
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
+    final SupportsStrings s =
+        widget.strings ?? SupportsStrings.of(SupportsLanguage.en);
     final List<SupportTicket> allTickets = widget.ticketsController.tickets;
     final List<SupportTicket> filteredTickets = widget.handler.filteredTickets;
     final SupportTicket? selectedTicket =
@@ -133,16 +138,17 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                       children: <Widget>[
                         if (!showMobileThread) ...<Widget>[
                           AsodyaWorkspaceHeader(
-                            title: 'Support Tickets',
-                            subtitle:
-                                'Filter by status, category, or app and respond in real time.',
-                            countLabel:
-                                '${filteredTickets.length} of ${allTickets.length}',
+                            title: s.ticketsTitle,
+                            subtitle: s.ticketsSubtitle,
+                            countLabel: s.filteredOfTotal(
+                              filteredTickets.length,
+                              allTickets.length,
+                            ),
                             countTone: AsodyaBadgeTone.neutral,
                             bottomSpacing: AsodyaSpacing.md,
                             actions: <Widget>[
                               AsodyaButton(
-                                label: 'Refresh',
+                                label: s.refresh,
                                 variant: AsodyaButtonVariant.secondary,
                                 size: AsodyaButtonSize.small,
                                 leading: const AsodyaIcon(
@@ -156,7 +162,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                                             .loadTickets(),
                               ),
                               AsodyaButton(
-                                label: 'New Ticket',
+                                label: s.navNewTicket,
                                 variant: AsodyaButtonVariant.primary,
                                 size: AsodyaButtonSize.small,
                                 leading: const AsodyaIcon(
@@ -171,6 +177,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                               handler: widget.handler,
                               allTickets: allTickets,
                               appOptions: appOptions,
+                              strings: s,
                               onFilterResetPage: () => setState(() => _page = 0),
                             ),
                           ),
@@ -185,6 +192,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                           SupportFeedbackBanner(
                             message: errorMessage,
                             isError: true,
+                            dismissTooltip: s.dismissMessage,
                             onDismiss: () {
                               widget.handler.clearLocalFeedback();
                               widget.ticketsController.clearMessages();
@@ -194,6 +202,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                           const SizedBox(height: AsodyaSpacing.md),
                           SupportFeedbackBanner(
                             message: statusMessage,
+                            dismissTooltip: s.dismissMessage,
                             onDismiss: () {
                               widget.handler.clearLocalFeedback();
                               widget.ticketsController.clearMessages();
@@ -209,6 +218,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                             authController: widget.authController,
                             ticketsController: widget.ticketsController,
                             handler: widget.handler,
+                            strings: s,
                             showBackButton: true,
                             onBack: widget.handler.closeMobileThread,
                           )
@@ -229,6 +239,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                             ticketsController: widget.ticketsController,
                             handler: widget.handler,
                             borderColor: ext.colors.border,
+                            strings: s,
                           )
                         else
                           _CompactTicketList(
@@ -243,6 +254,7 @@ class _SupportTicketsViewState extends State<SupportTicketsView> {
                                 (int next) => setState(() => _page = next),
                             selectedTicket: selectedTicket,
                             handler: widget.handler,
+                            strings: s,
                           ),
                       ],
                     ),
@@ -271,6 +283,7 @@ class _TicketFilterBar extends StatelessWidget {
     required this.handler,
     required this.allTickets,
     required this.appOptions,
+    required this.strings,
     required this.onFilterResetPage,
   });
 
@@ -278,14 +291,18 @@ class _TicketFilterBar extends StatelessWidget {
   final SupportPortalHandler handler;
   final List<SupportTicket> allTickets;
   final List<SupportAppOption> appOptions;
+  final SupportsStrings strings;
   final VoidCallback onFilterResetPage;
 
   @override
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
-    return AsodyaCard(
-      maxWidth: null,
-      padding: AsodyaSpacing.cardPaddingCompact,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(bottom: AsodyaSpacing.md),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ext.colors.border)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -293,14 +310,14 @@ class _TicketFilterBar extends StatelessWidget {
             options: <AsodyaFilterOption<SupportTicketStatus?>>[
               AsodyaFilterOption<SupportTicketStatus?>(
                 value: null,
-                label: 'All',
+                label: strings.filterAll,
                 count: allTickets.length,
               ),
               for (final SupportTicketStatus status
                   in SupportTicketStatus.values)
                 AsodyaFilterOption<SupportTicketStatus?>(
                   value: status,
-                  label: status.label,
+                  label: strings.statusLabel(status.apiValue),
                   count: allTickets
                       .where((SupportTicket t) => t.status == status)
                       .length,
@@ -331,7 +348,7 @@ class _TicketFilterBar extends StatelessWidget {
                     onFilterResetPage();
                   },
                   decoration: InputDecoration(
-                    hintText: 'Search subject, ID, or text...',
+                    hintText: strings.searchFilterHint,
                     prefixIcon: Padding(
                       padding: const EdgeInsets.all(10),
                       child: AsodyaIcon(
@@ -342,7 +359,7 @@ class _TicketFilterBar extends StatelessWidget {
                     ),
                     suffixIcon: handler.searchQuery.isNotEmpty
                         ? IconButton(
-                            tooltip: 'Clear search',
+                            tooltip: strings.clearSearch,
                             onPressed: () {
                               handler.setSearchQuery('');
                               onFilterResetPage();
@@ -365,17 +382,17 @@ class _TicketFilterBar extends StatelessWidget {
                   key: const ValueKey<String>('ticket_category_filter'),
                   initialValue: handler.categoryFilter,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Category'),
+                  decoration: InputDecoration(labelText: strings.categoryLabel),
                   items: <DropdownMenuItem<SupportCategory?>>[
-                    const DropdownMenuItem<SupportCategory?>(
+                    DropdownMenuItem<SupportCategory?>(
                       value: null,
-                      child: Text('All Categories'),
+                      child: Text(strings.allCategories),
                     ),
                     for (final SupportCategory category
                         in SupportCategory.values)
                       DropdownMenuItem<SupportCategory?>(
                         value: category,
-                        child: Text(category.label),
+                        child: Text(strings.categoryName(category.apiValue)),
                       ),
                   ],
                   onChanged: (SupportCategory? value) {
@@ -392,11 +409,11 @@ class _TicketFilterBar extends StatelessWidget {
                   key: const ValueKey<String>('ticket_app_filter'),
                   initialValue: handler.sourceAppFilter,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Application'),
+                  decoration: InputDecoration(labelText: strings.applicationLabel),
                   items: <DropdownMenuItem<String?>>[
-                    const DropdownMenuItem<String?>(
+                    DropdownMenuItem<String?>(
                       value: null,
-                      child: Text('All Applications'),
+                      child: Text(strings.allApplications),
                     ),
                     for (final SupportAppOption option in appOptions)
                       DropdownMenuItem<String?>(
@@ -414,7 +431,7 @@ class _TicketFilterBar extends StatelessWidget {
               if (handler.hasActiveFilters)
                 AsodyaButton(
                   key: const ValueKey<String>('ticket_clear_filters_button'),
-                  label: 'Clear Filters',
+                  label: strings.clearFilters,
                   variant: AsodyaButtonVariant.ghost,
                   size: AsodyaButtonSize.small,
                   leading: const AsodyaIcon(AsodyaIcons.close, size: 13),
@@ -447,6 +464,7 @@ class _DesktopSplitWorkspace extends StatelessWidget {
     required this.ticketsController,
     required this.handler,
     required this.borderColor,
+    required this.strings,
   });
 
   final double minHeight;
@@ -463,6 +481,7 @@ class _DesktopSplitWorkspace extends StatelessWidget {
   final SupportTicketsController ticketsController;
   final SupportPortalHandler handler;
   final Color borderColor;
+  final SupportsStrings strings;
 
   @override
   Widget build(BuildContext context) {
@@ -471,7 +490,7 @@ class _DesktopSplitWorkspace extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // Bounded left list column (AS3.RULE.01).
+          // Bounded left list column (AS3.LAWS.v1 flush hairline list).
           SizedBox(
             width: 368,
             child: _CompactTicketList(
@@ -485,6 +504,7 @@ class _DesktopSplitWorkspace extends StatelessWidget {
               onPageChanged: onPageChanged,
               selectedTicket: selectedTicket,
               handler: handler,
+              strings: strings,
               compactEmptyState: true,
             ),
           ),
@@ -497,6 +517,7 @@ class _DesktopSplitWorkspace extends StatelessWidget {
                     authController: authController,
                     ticketsController: ticketsController,
                     handler: handler,
+                    strings: strings,
                   )
                 : AsodyaCard(
                     maxWidth: null,
@@ -507,17 +528,15 @@ class _DesktopSplitWorkspace extends StatelessWidget {
                     child: allTickets.isEmpty
                         ? AsodyaEmptyState(
                             state: AsodyaVisualState.emptyTickets,
-                            title: 'Your support inbox is empty',
-                            body:
-                                'Submit a ticket when you encounter a bug, account question, or feature idea.',
-                            primaryActionLabel: 'Create Ticket',
+                            title: strings.inboxEmptyTitle,
+                            body: strings.inboxEmptyBody,
+                            primaryActionLabel: strings.createTicket,
                             onPrimaryAction: handler.openNewTicket,
                           )
-                        : const AsodyaEmptyState(
+                        : AsodyaEmptyState(
                             state: AsodyaVisualState.documents,
-                            title: 'Select a ticket to view the thread',
-                            body:
-                                'Pick a conversation from the inbox on the left to inspect messages, attachments, and status.',
+                            title: strings.selectTicketTitle,
+                            body: strings.selectTicketBody,
                           ),
                   ),
           ),
@@ -539,6 +558,7 @@ class _CompactTicketList extends StatelessWidget {
     required this.onPageChanged,
     required this.selectedTicket,
     required this.handler,
+    required this.strings,
     this.compactEmptyState = false,
   });
 
@@ -552,10 +572,12 @@ class _CompactTicketList extends StatelessWidget {
   final ValueChanged<int> onPageChanged;
   final SupportTicket? selectedTicket;
   final SupportPortalHandler handler;
+  final SupportsStrings strings;
   final bool compactEmptyState;
 
   @override
   Widget build(BuildContext context) {
+    final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
     if (filteredTickets.isEmpty) {
       final bool isFilteredEmpty = allTickets.isNotEmpty;
       return AsodyaCard(
@@ -568,12 +590,13 @@ class _CompactTicketList extends StatelessWidget {
               ? AsodyaStateSize.compact
               : AsodyaStateSize.auto,
           title: isFilteredEmpty
-              ? 'No matching tickets'
-              : 'No support tickets yet',
+              ? strings.noMatchingTicketsTitle
+              : strings.noTicketsTitle,
           body: isFilteredEmpty
-              ? 'Adjust your status, category, application, or search filters.'
-              : 'Create your first support ticket to get started.',
-          primaryActionLabel: isFilteredEmpty ? 'Clear Filters' : 'New Ticket',
+              ? strings.noMatchingTicketsBody
+              : strings.noTicketsYetBody,
+          primaryActionLabel:
+              isFilteredEmpty ? strings.clearFilters : strings.navNewTicket,
           onPrimaryAction:
               isFilteredEmpty ? handler.clearFilters : handler.openNewTicket,
         ),
@@ -583,22 +606,35 @@ class _CompactTicketList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (int i = 0; i < filteredTickets.length; i++) ...<Widget>[
-          SupportTicketListItem(
-            key: ValueKey<String>('inbox_ticket_${filteredTickets[i].id}'),
-            ticket: filteredTickets[i],
-            selected: selectedTicket?.id == filteredTickets[i].id,
-            onTap: () => handler.openTicket(filteredTickets[i].id),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: ext.colors.border)),
           ),
-          if (i < filteredTickets.length - 1)
-            const SizedBox(height: AsodyaSpacing.sm),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < filteredTickets.length; i++)
+                SupportTicketListItem(
+                  key: ValueKey<String>(
+                    'inbox_ticket_${filteredTickets[i].id}',
+                  ),
+                  ticket: filteredTickets[i],
+                  selected: selectedTicket?.id == filteredTickets[i].id,
+                  strings: strings,
+                  onTap: () => handler.openTicket(filteredTickets[i].id),
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: AsodyaSpacing.md),
         AsodyaPaginationBar(
           page: page,
           totalPages: totalPages,
-          summaryText:
-              'Showing ${startIndex + 1}-$endIndex of $totalFilteredCount tickets',
+          summaryText: strings.showingTicketsRange(
+            startIndex + 1,
+            endIndex,
+            totalFilteredCount,
+          ),
           onPageChanged: onPageChanged,
         ),
       ],

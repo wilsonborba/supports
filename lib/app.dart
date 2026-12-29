@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'core/i18n/supports_strings.dart';
 import 'core/settings.dart';
 import 'dal/local/browser_file_adapter.dart';
 import 'dal/local/browser_storage_adapter.dart';
@@ -28,6 +29,7 @@ class SupportsDependencies {
     required this.config,
     required this.gatewayClient,
     required this.versionLoader,
+    required this.browserStorage,
     required this.fileAdapter,
     required this.authController,
     required this.ticketsController,
@@ -38,7 +40,7 @@ class SupportsDependencies {
     http.Client? httpClient,
     BrowserStorageAdapter? browserStorage,
     BrowserFileAdapter? browserFileAdapter,
-    bool autoRedirectWhenUnauthenticated = true,
+    bool autoRedirectWhenUnauthenticated = false,
   }) {
     final BrowserStorageAdapter storage =
         browserStorage ?? createBrowserStorageAdapter();
@@ -101,6 +103,7 @@ class SupportsDependencies {
       config: config,
       gatewayClient: gateway,
       versionLoader: versionLoader,
+      browserStorage: storage,
       fileAdapter: files,
       authController: authController,
       ticketsController: ticketsController,
@@ -110,6 +113,7 @@ class SupportsDependencies {
   final SupportsConfig config;
   final GatewayHttpClient gatewayClient;
   final VersionLoader versionLoader;
+  final BrowserStorageAdapter browserStorage;
   final BrowserFileAdapter fileAdapter;
   final AuthSessionController authController;
   final SupportTicketsController ticketsController;
@@ -144,10 +148,15 @@ class SupportsApp extends StatefulWidget {
 }
 
 class _SupportsAppState extends State<SupportsApp> {
+  static const String _themeStorageKey = 'supports.theme_mode';
+  static const String _languageStorageKey = 'supports.language_code';
+
   late final SupportsDependencies _deps;
   late final bool _ownsDeps;
   late final ObservableListenable _authListenable;
+  final ValueNotifier<int> _uiRevision = ValueNotifier<int>(0);
   ThemeMode? _themeModeOverride;
+  String _languageCode = 'en';
 
   @override
   void initState() {
@@ -155,28 +164,92 @@ class _SupportsAppState extends State<SupportsApp> {
     _ownsDeps = widget.dependencies == null;
     _deps = widget.dependencies ?? SupportsDependencies.create();
     _authListenable = ObservableListenable(_deps.authController);
+    _restorePersistedPreferences();
     if (widget.autoBootstrap) {
       _deps.authController.bootstrap(initialUri: widget.initialUri);
     }
   }
 
+  void _restorePersistedPreferences() {
+    final String? savedTheme =
+        _deps.browserStorage.readLocalValue(_themeStorageKey)?.trim().toLowerCase();
+    if (savedTheme == 'light') {
+      _themeModeOverride = ThemeMode.light;
+    } else if (savedTheme == 'dark') {
+      _themeModeOverride = ThemeMode.dark;
+    }
+
+    final String? savedLang =
+        _deps.browserStorage.readLocalValue(_languageStorageKey);
+    if (savedLang != null && savedLang.trim().isNotEmpty) {
+      _languageCode = SupportsLanguage.fromCode(savedLang).code;
+    }
+  }
+
   @override
   void dispose() {
+    _uiRevision.dispose();
     if (_ownsDeps) {
       _deps.dispose();
     }
     super.dispose();
   }
 
-  void _handleToggleTheme(ThemeMode currentMode) {
+  ThemeMode _resolvedThemeMode() {
+    return _themeModeOverride ??
+        mapUserThemePreference(
+          _deps.authController.profile?.themePreference,
+        );
+  }
+
+  void _handleToggleTheme() {
+    final ThemeMode currentMode = _resolvedThemeMode();
     final Brightness platformBrightness =
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final bool isCurrentlyDark = currentMode == ThemeMode.dark ||
         (currentMode == ThemeMode.system &&
             platformBrightness == Brightness.dark);
-    setState(() {
-      _themeModeOverride = isCurrentlyDark ? ThemeMode.light : ThemeMode.dark;
-    });
+    final ThemeMode nextMode =
+        isCurrentlyDark ? ThemeMode.light : ThemeMode.dark;
+    _deps.browserStorage.writeLocalValue(
+      _themeStorageKey,
+      nextMode == ThemeMode.dark ? 'dark' : 'light',
+    );
+    _themeModeOverride = nextMode;
+    _uiRevision.value++;
+    setState(() {});
+  }
+
+  void _handleSelectLanguage(String code) {
+    final String normalized = SupportsLanguage.fromCode(code).code;
+    _deps.browserStorage.writeLocalValue(_languageStorageKey, normalized);
+    if (_languageCode == normalized) {
+      return;
+    }
+    _languageCode = normalized;
+    _uiRevision.value++;
+    setState(() {});
+  }
+
+  Route<void> _buildRootRoute(RouteSettings _) {
+    return MaterialPageRoute<void>(
+      builder: (_) => ValueListenableBuilder<int>(
+        valueListenable: _uiRevision,
+        builder: (BuildContext _, int _, Widget? _) {
+          return AuthBootstrapScreen(
+            authController: _deps.authController,
+            ticketsController: _deps.ticketsController,
+            fileAdapter: _deps.fileAdapter,
+            browserStorage: _deps.browserStorage,
+            languageCode: _languageCode,
+            onSelectLanguage: _handleSelectLanguage,
+            onToggleTheme: _handleToggleTheme,
+            openExternalUrl: widget.openExternalUrl,
+            avatarImageProviderBuilder: widget.avatarImageProviderBuilder,
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -186,11 +259,7 @@ class _SupportsAppState extends State<SupportsApp> {
       builder: (BuildContext context, Widget? _) {
         final bool minimal3d =
             _deps.authController.profile?.minimal3dMode ?? false;
-        final ThemeMode resolvedThemeMode =
-            _themeModeOverride ??
-            mapUserThemePreference(
-              _deps.authController.profile?.themePreference,
-            );
+        final ThemeMode resolvedThemeMode = _resolvedThemeMode();
 
         return MaterialApp(
           title: _deps.config.appDisplayName,
@@ -204,14 +273,8 @@ class _SupportsAppState extends State<SupportsApp> {
             minimal3dMode: minimal3d,
           ),
           themeMode: resolvedThemeMode,
-          home: AuthBootstrapScreen(
-            authController: _deps.authController,
-            ticketsController: _deps.ticketsController,
-            fileAdapter: _deps.fileAdapter,
-            onToggleTheme: () => _handleToggleTheme(resolvedThemeMode),
-            openExternalUrl: widget.openExternalUrl,
-            avatarImageProviderBuilder: widget.avatarImageProviderBuilder,
-          ),
+          onGenerateRoute: _buildRootRoute,
+          onUnknownRoute: _buildRootRoute,
         );
       },
     );

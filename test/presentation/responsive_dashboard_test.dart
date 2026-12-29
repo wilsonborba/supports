@@ -214,7 +214,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Support Tickets'), findsOneWidget);
-      expect(find.byType(AsodyaWorkspaceCard), findsOneWidget);
+      expect(find.byType(AsodyaHairlineRow), findsOneWidget);
 
       // Clear search and test 12-ticket multi-page pagination (page 1 -> page 2).
       await tester.enterText(
@@ -278,12 +278,36 @@ void main() {
               find.byType(Scaffold),
             );
             expect(scaffoldState.hasEndDrawer, isTrue);
+            expect(find.byKey(AsodyaWorkspaceShell.tabletRailKey), findsNothing);
+            expect(
+              tester.getSize(find.byKey(AsodyaWorkspaceShell.topBarKey)).height,
+              AsodyaSpacing.mobileHeaderHeight,
+            );
+            if (viewport.width >= 600) {
+              await tester.tap(
+                find.byKey(AsodyaWorkspaceShell.mobileDrawerButtonKey),
+              );
+              await tester.pumpAndSettle();
+              expect(
+                tester.getSize(find.byKey(AsodyaWorkspaceShell.mobileDrawerKey)).width,
+                AsodyaSpacing.tabletDrawerWidth,
+              );
+              await tester.tap(
+                find.descendant(
+                  of: find.byKey(AsodyaWorkspaceShell.mobileDrawerKey),
+                  matching: find.text('All Tickets'),
+                ),
+              );
+            } else {
+              await tester.tap(
+                find.byKey(AsodyaWorkspaceShell.bottomNavItemKey('tickets')),
+              );
+            }
+          } else {
+            await tester.tap(
+              find.byKey(AsodyaWorkspaceShell.navItemKey('tickets')),
+            );
           }
-
-          final Key ticketsKey = viewport.width < 600
-              ? AsodyaWorkspaceShell.bottomNavItemKey('tickets')
-              : AsodyaWorkspaceShell.navItemKey('tickets');
-          await tester.tap(find.byKey(ticketsKey));
           await tester.pumpAndSettle();
           expect(
             tester.takeException(),
@@ -292,10 +316,23 @@ void main() {
                 'Tickets overflow at ${viewport.width}x${viewport.height} ($themeMode)',
           );
 
-          final Key newTicketKey = viewport.width < 600
-              ? AsodyaWorkspaceShell.bottomNavItemKey('new_ticket')
-              : AsodyaWorkspaceShell.navItemKey('new_ticket');
-          await tester.tap(find.byKey(newTicketKey));
+          if (viewport.width < 1024 && viewport.width >= 600) {
+            await tester.tap(
+              find.byKey(AsodyaWorkspaceShell.mobileDrawerButtonKey),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.descendant(
+                of: find.byKey(AsodyaWorkspaceShell.mobileDrawerKey),
+                matching: find.text('New Ticket'),
+              ),
+            );
+          } else {
+            final Key newTicketKey = viewport.width < 600
+                ? AsodyaWorkspaceShell.bottomNavItemKey('new_ticket')
+                : AsodyaWorkspaceShell.navItemKey('new_ticket');
+            await tester.tap(find.byKey(newTicketKey));
+          }
           await tester.pumpAndSettle();
           expect(
             tester.takeException(),
@@ -313,4 +350,136 @@ void main() {
       tester.view.reset();
     },
   );
+
+  testWidgets(
+    'AS3.LAWS.v1 stripe restraint & hairline compliance across Overview, Tickets, Thread, Create Ticket, and Auth Gate',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final SupportsDependencies deps = SupportsDependencies.create(
+        httpClient: _supportsDashboardClient(themeMode: 'dark', ticketCount: 3),
+        browserStorage: InMemoryBrowserStorageAdapter(
+          initialUri: Uri.parse('https://supports.asodya.com/'),
+        ),
+        browserFileAdapter: InMemoryBrowserFileAdapter(),
+      );
+      addTearDown(deps.dispose);
+
+      await tester.pumpWidget(
+        SupportsApp(
+          dependencies: deps,
+          avatarImageProviderBuilder: (Uri uri) => _StubAvatarProvider(uri),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Overview: zero decorative stripes on KPI metric tiles or unselected hairline rows.
+      expect(find.byKey(AsodyaMetricTile.accentStripeKey), findsNothing);
+      expect(find.byKey(AsodyaCard.accentStripeKey), findsNothing);
+      expect(find.byKey(AsodyaHairlineRow.accentStripeKey), findsNothing);
+
+      // Tickets inbox + selected thread: left accent stripe appears strictly on the active ticket row.
+      await tester.tap(find.byKey(AsodyaWorkspaceShell.navItemKey('tickets')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(AsodyaHairlineRow.accentStripeKey), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('inbox_ticket_t-100')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(AsodyaHairlineRow.accentStripeKey), findsOneWidget);
+      expect(find.byKey(AsodyaCard.accentStripeKey), findsNothing);
+
+      // Create ticket: open-canvas AsodyaCanvasSection, zero decorative stripes.
+      await tester.tap(find.byKey(AsodyaWorkspaceShell.navItemKey('new_ticket')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AsodyaCanvasSection), findsOneWidget);
+      expect(find.byKey(AsodyaCard.accentStripeKey), findsNothing);
+    },
+  );
+
+  for (final Size viewport in const <Size>[
+    Size(320, 640),
+    Size(390, 844),
+    Size(768, 1024),
+    Size(1440, 900),
+  ]) {
+    testWidgets(
+      'AsodyaPortalAuthGate renders without overflow or auto-redirect at ${viewport.width.toInt()}x${viewport.height.toInt()}',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final InMemoryBrowserStorageAdapter storage =
+            InMemoryBrowserStorageAdapter(
+              initialUri: Uri.parse('https://supports.asodya.com/'),
+            );
+        final SupportsDependencies deps = SupportsDependencies.create(
+          httpClient: MockClient((http.Request request) async {
+            if (request.url.path.endsWith('version.json')) {
+              return http.Response('{}', 404);
+            }
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'message': <String, dynamic>{
+                  'code': 'authentication_required',
+                  'text': 'Authentication required.',
+                },
+                'data': null,
+              }),
+              401,
+            );
+          }),
+          browserStorage: storage,
+          browserFileAdapter: InMemoryBrowserFileAdapter(),
+        );
+        addTearDown(deps.dispose);
+
+        await tester.pumpWidget(SupportsApp(dependencies: deps));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AsodyaPortalAuthGate), findsOneWidget);
+        expect(storage.lastRedirectTarget, isNull);
+        if (viewport.width >= 1024) {
+          expect(
+            tester.getSize(find.byKey(AsodyaPortalAuthGate.topBarKey)).height,
+            AsodyaSpacing.publicDesktopTopBarHeight,
+          );
+          expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+          expect(find.byType(AsodyaThemeToggle), findsOneWidget);
+          expect(
+            find.byKey(AsodyaPortalAuthGate.mobileMenuButtonKey),
+            findsNothing,
+          );
+        } else {
+          expect(
+            tester.getSize(find.byKey(AsodyaPortalAuthGate.topBarKey)).height,
+            AsodyaSpacing.mobileHeaderHeight,
+          );
+          expect(
+            find.byKey(AsodyaPortalAuthGate.mobileMenuButtonKey),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.byKey(AsodyaPortalAuthGate.mobileMenuButtonKey),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSize(find.byKey(AsodyaPortalAuthGate.mobileDrawerKey)).width,
+            viewport.width >= 600
+                ? AsodyaSpacing.tabletDrawerWidth
+                : AsodyaSpacing.mobileDrawerWidth,
+          );
+          await tester.tap(
+            find.byKey(AsodyaPortalAuthGate.mobileDrawerCloseKey),
+          );
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+  }
 }
