@@ -72,6 +72,21 @@ abstract final class SupportAppCatalog {
       displayName: 'Support',
       appId: AsodyaAppId.supports,
     ),
+    SupportAppOption(
+      slug: 'admin',
+      displayName: 'Admin',
+      appId: AsodyaAppId.admin,
+    ),
+    SupportAppOption(
+      slug: 'auth_apps',
+      displayName: 'Authentication',
+      appId: AsodyaAppId.asodya,
+    ),
+    SupportAppOption(
+      slug: 'autodroid',
+      displayName: 'AutoDroid',
+      appId: AsodyaAppId.asodya,
+    ),
   ];
 
   /// Resolves [AsodyaAppId] for a `source_app` [slug], or `null` for custom slugs.

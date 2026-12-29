@@ -232,6 +232,19 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                     spacing: AsodyaSpacing.sm,
                     runSpacing: AsodyaSpacing.xs,
                     children: <Widget>[
+                      AsodyaButton(
+                        key: const ValueKey<String>('thread_refresh_button'),
+                        label: s.refresh,
+                        variant: AsodyaButtonVariant.ghost,
+                        size: AsodyaButtonSize.small,
+                        leading: const AsodyaIcon(AsodyaIcons.refresh, size: 14),
+                        onPressed: widget.ticketsController.isLoadingDetail
+                            ? null
+                            : () => widget.ticketsController.selectTicket(
+                                ticket.id,
+                                markAsRead: true,
+                              ),
+                      ),
                       if (!isClosed)
                         AsodyaButton(
                           key: const ValueKey<String>(
@@ -350,6 +363,18 @@ class _SupportTicketThreadPanelState extends State<SupportTicketThreadPanel> {
                       widget.handler.isAttachmentLoading(
                         ticket.messages[i].attachmentReference!,
                       ),
+                  attachmentFileName: ticket.messages[i].hasAttachment
+                      ? widget.handler
+                          .cachedAttachment(
+                            ticket.messages[i].attachmentReference!,
+                          )
+                          ?.fileName
+                      : null,
+                  attachmentError: ticket.messages[i].hasAttachment
+                      ? widget.handler.attachmentError(
+                          ticket.messages[i].attachmentReference!,
+                        )
+                      : null,
                   onPreviewAttachment: ticket.messages[i].hasAttachment
                       ? () => _handlePreviewAttachment(
                           ticket.messages[i].attachmentReference!,
@@ -460,6 +485,8 @@ class _SupportMessageBubble extends StatelessWidget {
     required this.message,
     required this.strings,
     required this.isLoadingAttachment,
+    this.attachmentFileName,
+    this.attachmentError,
     this.onPreviewAttachment,
     this.onDownloadAttachment,
   });
@@ -467,6 +494,8 @@ class _SupportMessageBubble extends StatelessWidget {
   final SupportMessage message;
   final SupportsStrings strings;
   final bool isLoadingAttachment;
+  final String? attachmentFileName;
+  final String? attachmentError;
   final VoidCallback? onPreviewAttachment;
   final VoidCallback? onDownloadAttachment;
 
@@ -538,6 +567,8 @@ class _SupportMessageBubble extends StatelessWidget {
             const SizedBox(height: AsodyaSpacing.sm),
             MessageAttachmentCard(
               attachmentRef: message.attachmentReference!,
+              fileName: attachmentFileName,
+              errorMessage: attachmentError,
               isLoading: isLoadingAttachment,
               onPreview: onPreviewAttachment ?? () {},
               onDownload: onDownloadAttachment ?? () {},
@@ -561,7 +592,9 @@ class _AttachmentPreviewDialog extends StatelessWidget {
   bool get _isImage => download.contentType.toLowerCase().startsWith('image/');
   bool get _isText {
     final String lower = download.contentType.toLowerCase();
-    return lower.startsWith('text/') || lower.contains('json');
+    return lower.startsWith('text/') ||
+        lower.contains('json') ||
+        lower.contains('xml');
   }
 
   String _decodePreviewText() {
@@ -626,23 +659,27 @@ class _AttachmentPreviewDialog extends StatelessWidget {
                   ),
                   child: _isImage
                       ? Center(
-                          child: Image.memory(
-                            download.bytes,
-                            key: const ValueKey<String>(
-                              'attachment_preview_image',
+                          child: InteractiveViewer(
+                            minScale: 0.5,
+                            maxScale: 4.0,
+                            child: Image.memory(
+                              download.bytes,
+                              key: const ValueKey<String>(
+                                'attachment_preview_image',
+                              ),
+                              fit: BoxFit.contain,
+                              errorBuilder: (
+                                BuildContext context,
+                                Object error,
+                                StackTrace? stackTrace,
+                              ) {
+                                return Text(
+                                  'Image preview unavailable. Download the file to view it.',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: ext.colors.inkMuted),
+                                );
+                              },
                             ),
-                            fit: BoxFit.contain,
-                            errorBuilder: (
-                              BuildContext context,
-                              Object error,
-                              StackTrace? stackTrace,
-                            ) {
-                              return Text(
-                                'Image preview unavailable. Download the file to view it.',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: ext.colors.inkMuted),
-                              );
-                            },
                           ),
                         )
                       : _isText

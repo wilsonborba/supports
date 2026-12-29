@@ -87,16 +87,27 @@ class MessageAttachmentCard extends StatelessWidget {
     required this.isLoading,
     required this.onPreview,
     required this.onDownload,
+    this.fileName,
+    this.errorMessage,
   });
 
   final String attachmentRef;
   final bool isLoading;
   final VoidCallback onPreview;
   final VoidCallback onDownload;
+  final String? fileName;
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
     final AsodyaThemeExtension ext = AsodyaThemeExtension.of(context);
+    final String displayLabel =
+        (fileName != null && fileName!.trim().isNotEmpty)
+            ? fileName!.trim()
+            : attachmentRef;
+    final bool hasError =
+        errorMessage != null && errorMessage!.trim().isNotEmpty;
+
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AsodyaSpacing.md,
@@ -105,56 +116,89 @@ class MessageAttachmentCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: ext.colors.surfaceL2,
         borderRadius: AsodyaRadius.controlBorder,
-        border: Border.all(color: ext.colors.border),
+        border: Border.all(
+          color: hasError
+              ? ext.colors.semantic.danger.border
+              : ext.colors.border,
+        ),
       ),
-      child: Wrap(
-        spacing: AsodyaSpacing.sm,
-        runSpacing: AsodyaSpacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            spacing: AsodyaSpacing.sm,
+            runSpacing: AsodyaSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: <Widget>[
-              AsodyaIcon(
-                AsodyaIcons.attach,
-                size: 15,
-                color: ext.colors.brandCyan,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AsodyaIcon(
+                    AsodyaIcons.attach,
+                    size: 15,
+                    color: ext.colors.brandCyan,
+                  ),
+                  const SizedBox(width: AsodyaSpacing.xs),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    child: AsodyaTruncatedText(
+                      displayLabel,
+                      style: AsodyaTypography.monoStyle(
+                        fontSize: 12,
+                        color: ext.colors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: AsodyaSpacing.xs),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 220),
-                child: AsodyaTruncatedText(
-                  attachmentRef,
-                  style: AsodyaTypography.monoStyle(
-                    fontSize: 12,
-                    color: ext.colors.inkPrimary,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AsodyaButton(
+                    label: hasError ? 'Retry Preview' : 'Preview',
+                    size: AsodyaButtonSize.small,
+                    variant: AsodyaButtonVariant.secondary,
+                    loading: isLoading,
+                    leading: const AsodyaIcon(AsodyaIcons.eye, size: 14),
+                    onPressed: isLoading ? null : onPreview,
+                  ),
+                  const SizedBox(width: AsodyaSpacing.xs),
+                  AsodyaButton(
+                    label: 'Download',
+                    size: AsodyaButtonSize.small,
+                    variant: AsodyaButtonVariant.ghost,
+                    leading: const AsodyaIcon(AsodyaIcons.download, size: 14),
+                    onPressed: isLoading ? null : onDownload,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (hasError) ...<Widget>[
+            const SizedBox(height: AsodyaSpacing.xs),
+            Row(
+              key: ValueKey<String>('attachment_error_$attachmentRef'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  Icons.error_outline,
+                  size: 14,
+                  color: ext.colors.semantic.danger.restInk,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    errorMessage!.trim(),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: ext.colors.semantic.danger.restInk,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              AsodyaButton(
-                label: 'Preview',
-                size: AsodyaButtonSize.small,
-                variant: AsodyaButtonVariant.secondary,
-                loading: isLoading,
-                leading: const AsodyaIcon(AsodyaIcons.eye, size: 14),
-                onPressed: isLoading ? null : onPreview,
-              ),
-              const SizedBox(width: AsodyaSpacing.xs),
-              AsodyaButton(
-                label: 'Download',
-                size: AsodyaButtonSize.small,
-                variant: AsodyaButtonVariant.ghost,
-                leading: const AsodyaIcon(AsodyaIcons.download, size: 14),
-                onPressed: isLoading ? null : onDownload,
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );

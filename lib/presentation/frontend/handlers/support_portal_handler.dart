@@ -202,6 +202,7 @@ class SupportPortalHandler extends ChangeNotifier {
   final Map<String, SupportAttachmentDownload> _attachmentCache =
       <String, SupportAttachmentDownload>{};
   final Set<String> _loadingAttachments = <String>{};
+  final Map<String, String> _attachmentErrors = <String, String>{};
 
   SupportPortalDestination get destination => _destination;
   SupportTicketStatus? get statusFilter => _statusFilter;
@@ -404,18 +405,29 @@ class SupportPortalHandler extends ChangeNotifier {
   SupportAttachmentDownload? cachedAttachment(String attachmentRef) =>
       _attachmentCache[attachmentRef];
 
+  String? attachmentError(String attachmentRef) =>
+      _attachmentErrors[attachmentRef];
+
+  void clearAttachmentError(String attachmentRef) {
+    if (_attachmentErrors.remove(attachmentRef) != null) {
+      notifyListeners();
+    }
+  }
+
   /// Downloads (or returns cached) authenticated attachment bytes for preview.
   Future<SupportAttachmentDownload?> loadAttachmentForPreview(
     String attachmentRef,
   ) async {
     final SupportAttachmentDownload? cached = _attachmentCache[attachmentRef];
     if (cached != null) {
+      _attachmentErrors.remove(attachmentRef);
       return cached;
     }
     if (_loadingAttachments.contains(attachmentRef)) {
       return null;
     }
     _loadingAttachments.add(attachmentRef);
+    _attachmentErrors.remove(attachmentRef);
     _localErrorMessage = null;
     notifyListeners();
     try {
@@ -423,6 +435,13 @@ class SupportPortalHandler extends ChangeNotifier {
           await ticketsController.downloadAttachment(attachmentRef);
       if (downloaded != null) {
         _attachmentCache[attachmentRef] = downloaded;
+        _attachmentErrors.remove(attachmentRef);
+      } else {
+        final String reason =
+            ticketsController.errorMessage?.trim().isNotEmpty == true
+                ? ticketsController.errorMessage!.trim()
+                : 'Attachment could not be loaded.';
+        _attachmentErrors[attachmentRef] = reason;
       }
       return downloaded;
     } finally {
